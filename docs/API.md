@@ -10,18 +10,19 @@ login, permissões e todas as rotas, com campos e exemplos.
 No `assets/js/runtime-config.js`:
 
 ```js
-window.ELO_API_BASE_URL = "https://elocampus-backend.a6ti6s.easypanel.host/api";
+window.ELO_API_BASE_URL = "https://elocampus-backend.iqxn2g.easypanel.host/api";
 window.ELO_DATA_MODE = "api";
 ```
 
-Quando o domínio definitivo estiver acessível, troque por
-`https://backend.elocampus.com.br/api`.
+No Easypanel, o valor vem da variável `ELO_API_BASE_URL` do serviço do
+front. Desde 26/11/2026 o sistema está no servidor novo (`iqxn2g`); os
+endereços antigos (`a6ti6s`) não existem mais.
 
 O backend já aceita chamadas (CORS) destes endereços:
 
 - `https://elocampus.com.br`
 - `https://www.elocampus.com.br`
-- `https://elocampus-frontend.a6ti6s.easypanel.host`
+- `https://elocampus-frontend.iqxn2g.easypanel.host`
 
 Para liberar outro endereço (ex.: `http://localhost:5500` em testes),
 peça para incluí-lo na variável `CORS_ORIGINS` do backend.
@@ -1004,7 +1005,7 @@ de novo.
 ## 14. Teste rápido
 
 ```bash
-curl https://elocampus-backend.a6ti6s.easypanel.host/api/health
+curl https://elocampus-backend.iqxn2g.easypanel.host/api/health
 # {"sistema":"ELO Campus","status":"ok"}
 ```
 

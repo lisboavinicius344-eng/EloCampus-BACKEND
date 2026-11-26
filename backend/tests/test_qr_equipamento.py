@@ -38,7 +38,7 @@ def test_url_padrao(monkeypatch):
     monkeypatch.delenv("QR_ITEM_URL", raising=False)
     monkeypatch.delenv("QR_CONSULTA_URL", raising=False)
 
-    assert qr_equipamento.conteudo(EQUIPAMENTO) == "https://elocampus-frontend.a6ti6s.easypanel.host/q/7"
+    assert qr_equipamento.conteudo(EQUIPAMENTO) == "https://elocampus.com.br/q/7"
 
 
 def test_qr_lido_de_volta_aponta_para_o_id():

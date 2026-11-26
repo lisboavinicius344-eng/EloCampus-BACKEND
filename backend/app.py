@@ -36,7 +36,7 @@ ORIGENS_PERMITIDAS = {
         "CORS_ORIGINS",
         "https://elocampus.com.br,"
         "https://www.elocampus.com.br,"
-        "https://elocampus-frontend.a6ti6s.easypanel.host",
+        "https://elocampus-frontend.iqxn2g.easypanel.host",
     ).split(",")
     if origem.strip()
 }

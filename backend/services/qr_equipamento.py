@@ -15,9 +15,9 @@ import qrcode.image.svg
 from qrcode.constants import ERROR_CORRECT_M
 
 
-URL_CONSULTA_PADRAO = (
-    "https://elocampus-frontend.a6ti6s.easypanel.host/pages/consulta-qr.html"
-)
+# Igual ao QR_CONSULTA_URL de produção: se a variável sumir, as etiquetas
+# continuam com o mesmo endereço (o site oficial).
+URL_CONSULTA_PADRAO = "https://elocampus.com.br/pages/consulta-qr.html"
 FORMATOS = ("svg", "png")
 
 
