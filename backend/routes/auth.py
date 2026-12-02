@@ -1,6 +1,7 @@
 from flask import Blueprint, g, jsonify, request
 
 from services import limite_tentativas as limites
+from services import registro_acesso
 from services.auth_service import AuthService
 from services.perfil_service import PerfilService
 from services.solicitacao_acesso_service import SolicitacaoAcessoService
@@ -42,6 +43,7 @@ def login():
     )
 
     if espera:
+        registro_acesso.login_bloqueado(email, espera)
         return _muitas_tentativas(espera)
 
     try:
@@ -50,9 +52,11 @@ def login():
         if email:
             limites.LOGIN_POR_EMAIL.registrar(email)
         limites.LOGIN_POR_IP.registrar(ip)
+        registro_acesso.login_recusado(email, erro)
         return jsonify({"erro": str(erro)}), 401
 
     limites.LOGIN_POR_EMAIL.zerar(email)
+    registro_acesso.login_aceito(usuario)
 
     mensagem = (
         "Crie sua nova senha para continuar."

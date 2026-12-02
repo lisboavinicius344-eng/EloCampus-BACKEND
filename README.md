@@ -74,6 +74,15 @@ As variáveis de ambiente estão explicadas em `backend/.env.example` e
 ficam na aba **Environment** do serviço. Senhas e chaves nunca vão para o
 repositório.
 
+## Registro de acessos
+
+Os logs do serviço mostram uma linha `acesso` por requisição (resultado,
+rota, usuário, endereço e navegador) e linhas `login aceito`,
+`login recusado` e `login bloqueado`. Senhas, tokens e os parâmetros do
+endereço não são registrados. Os horários seguem o relógio do servidor, e
+o Easypanel pode não guardar as linhas antigas: depois de um incidente,
+copie os logs antes de um novo **Deploy**.
+
 ## Automações
 
 | O quê | Rota | Quem chama |

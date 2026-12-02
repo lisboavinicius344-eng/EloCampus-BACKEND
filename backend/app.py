@@ -19,6 +19,7 @@ from routes.monitor import monitor_bp
 from routes.lembretes import lembretes_bp
 from routes.relatorios import relatorios_bp
 from routes.administracao import administracao_bp
+from services.registro_acesso import registrar_acesso
 
 
 logging.basicConfig(
@@ -68,6 +69,9 @@ app.register_blueprint(lembretes_bp)
 app.register_blueprint(relatorios_bp)
 app.register_blueprint(administracao_bp)
 app.register_blueprint(painel_bp)
+
+# Quem acessou o quê, de onde e com qual resultado.
+app.after_request(registrar_acesso)
 
 
 @app.after_request
