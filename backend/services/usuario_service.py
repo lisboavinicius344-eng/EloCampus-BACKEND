@@ -5,8 +5,19 @@ from services import senha_provisoria
 from services.auth_token import eh_master
 
 
+class PerfilRecusado(Exception):
+    """Troca de perfil não permitida; status é o código HTTP da resposta."""
+
+    def __init__(self, mensagem, status):
+        super().__init__(mensagem)
+        self.status = status
+
+
 class UsuarioService:
 
+    # Perfis que o admin pode atribuir (no cadastro e na troca de perfil).
+    # Um perfil novo também precisa entrar na restrição usuarios_papel_valido
+    # do banco e nas permissões das rotas.
     # Contas de alunos são criadas pelo autocadastro (/api/auth/cadastro-aluno).
     PAPEIS_DA_EQUIPE = ("admin", "operador")
 
@@ -52,8 +63,7 @@ class UsuarioService:
         if not isinstance(email, str) or "@" not in email:
             raise ValueError("Informe um e-mail válido.")
 
-        if papel not in self.PAPEIS_DA_EQUIPE:
-            raise ValueError("O papel deve ser admin ou operador.")
+        self._validar_papel(papel)
 
         senha, senha_hash, expira_em = senha_provisoria.gerar()
 
@@ -116,6 +126,84 @@ class UsuarioService:
         )
 
         return usuario, enviado, None if enviado else senha
+
+    def alterar_papel(self, usuario_id, papel, usuario_logado_id):
+        """Troca o perfil de uma conta da equipe.
+
+        Retorna (usuario, papel_anterior), ou None se a conta não existir.
+        """
+        self._validar_papel(papel)
+
+        if str(usuario_id) == str(usuario_logado_id):
+            raise PerfilRecusado(
+                "Você não pode alterar o próprio perfil.", 403
+            )
+
+        with Conexao.conectar() as conexao:
+            with conexao.cursor() as cursor:
+                # Bloqueia os administradores antes de tudo, para que duas
+                # trocas simultâneas não rebaixem o último.
+                cursor.execute("""
+                    SELECT id
+                    FROM usuarios
+                    WHERE papel = 'admin' AND ativo = TRUE
+                    ORDER BY id
+                    FOR UPDATE
+                """)
+                admins_ativos = len(cursor.fetchall())
+
+                cursor.execute("""
+                    SELECT papel, ativo, email
+                    FROM usuarios
+                    WHERE id = %s
+                    FOR UPDATE
+                """, (usuario_id,))
+                registro = cursor.fetchone()
+
+                if registro is None:
+                    return None
+
+                anterior, ativo, email = registro
+
+                if eh_master(anterior, email):
+                    raise PerfilRecusado(
+                        "O perfil da conta master não pode ser alterado.", 403
+                    )
+
+                if not ativo:
+                    raise PerfilRecusado(
+                        "Reative a conta antes de alterar o perfil.", 409
+                    )
+
+                if anterior not in self.PAPEIS_DA_EQUIPE:
+                    raise PerfilRecusado(
+                        "Só é possível alterar o perfil de contas da equipe.",
+                        409
+                    )
+
+                if (
+                    anterior == "admin"
+                    and papel != "admin"
+                    and admins_ativos <= 1
+                ):
+                    raise PerfilRecusado(
+                        "Não é possível rebaixar o último administrador.", 409
+                    )
+
+                cursor.execute("""
+                    UPDATE usuarios
+                    SET papel = %s
+                    WHERE id = %s
+                """, (papel, usuario_id))
+
+        return self.obter_por_id(usuario_id), anterior
+
+    def _validar_papel(self, papel):
+        if papel not in self.PAPEIS_DA_EQUIPE:
+            *outros, ultimo = self.PAPEIS_DA_EQUIPE
+            raise ValueError(
+                f"O papel deve ser {', '.join(outros)} ou {ultimo}."
+            )
 
     def reativar(self, usuario_id):
         with Conexao.conectar() as conexao:

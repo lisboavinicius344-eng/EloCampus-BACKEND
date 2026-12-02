@@ -59,6 +59,21 @@ def registrar_acesso(resposta):
     return resposta
 
 
+def perfil_alterado(autor, usuario, papel_anterior):
+    """Auditoria da troca de perfil; a data e a hora vêm do próprio log."""
+    logger.info(
+        "perfil alterado por=%s email_autor=%s usuario=%s email=%s "
+        "de=%s para=%s %s",
+        autor["id"],
+        _texto(autor.get("email"), 150),
+        usuario["id"],
+        _texto(usuario.get("email"), 150),
+        papel_anterior,
+        usuario["papel"],
+        _origem(),
+    )
+
+
 def login_aceito(usuario):
     logger.info(
         "login aceito usuario=%s papel=%s email=%s %s",

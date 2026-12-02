@@ -1,7 +1,8 @@
 from flask import Blueprint, g, jsonify, request
 
+from services import registro_acesso
 from services.auth_token import requer_papeis
-from services.usuario_service import UsuarioService
+from services.usuario_service import PerfilRecusado, UsuarioService
 
 
 usuarios_bp = Blueprint(
@@ -104,6 +105,37 @@ def _resposta_senha_provisoria(mensagem, usuario, enviado):
         "email_enviado": enviado,
         "usuario": usuario,
     }
+
+
+@usuarios_bp.route("/<uuid:usuario_id>/papel", methods=["PATCH"])
+@requer_papeis("admin")
+def alterar_papel(usuario_id):
+    dados = request.get_json(silent=True)
+
+    if not isinstance(dados, dict):
+        return jsonify({"erro": "Envie os dados em formato JSON."}), 400
+
+    try:
+        resultado = usuario_service.alterar_papel(
+            usuario_id, dados.get("papel"), g.usuario["id"]
+        )
+    except ValueError as erro:
+        return jsonify({"erro": str(erro), "campo": "papel"}), 400
+    except PerfilRecusado as erro:
+        return jsonify({"erro": str(erro)}), erro.status
+
+    if resultado is None:
+        return jsonify({"erro": "Usuário não encontrado."}), 404
+
+    usuario, anterior = resultado
+
+    if anterior != usuario["papel"]:
+        registro_acesso.perfil_alterado(g.usuario, usuario, anterior)
+
+    return jsonify({
+        "mensagem": "Perfil alterado com sucesso.",
+        "usuario": usuario
+    }), 200
 
 
 @usuarios_bp.route("/<uuid:usuario_id>/reativar", methods=["PATCH"])

@@ -908,9 +908,22 @@ Objeto: `{ "id", "nome", "email", "papel", "ativo", "solicitante_id", "criado_em
 | `GET /usuarios` | `{ "usuarios": [...] }` (todas as contas) |
 | `GET /usuarios/<id>` | `{ "usuario": {...} }` |
 | `POST /usuarios` | `{ "nome", "email", "papel": "admin" \| "operador" }` → **201** |
+| `PATCH /usuarios/<id>/papel` | `{ "papel": "admin" \| "operador" }` → `{ "mensagem", "usuario" }` (ver abaixo) |
 | `PATCH /usuarios/<id>/reenviar-senha` | Gera e envia uma **nova senha provisória** (24 h). Recusado (400) na própria conta |
 | `PATCH /usuarios/<id>/desativar` | Não permite desativar a própria conta nem o último administrador |
 | `PATCH /usuarios/<id>/reativar` | Recusado (400) se a conta já estiver ativa ou se o solicitante dela estiver desativado |
+
+Troca de perfil (`PATCH /usuarios/<id>/papel`), erros em `{ "erro" }`:
+
+| Status | Quando |
+|---|---|
+| 400 | Papel inválido (traz `"campo": "papel"`) ou corpo que não é JSON |
+| 403 | Quem chama não é admin, é a própria conta ou o alvo é a conta master |
+| 404 | Usuário inexistente |
+| 409 | Conta inativa, conta de aluno/professor ou último administrador ativo |
+
+A pessoa afetada é desconectada (401 na próxima chamada) e entra de novo
+já com o perfil novo. A troca sai no log do serviço (`perfil alterado`).
 
 O admin **não define a senha**: a pessoa recebe a senha provisória por
 e-mail e cria a própria no primeiro acesso.

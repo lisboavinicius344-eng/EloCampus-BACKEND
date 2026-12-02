@@ -35,22 +35,26 @@ def _versao_da_senha(senha_hash):
     return hmac.new(chave, senha_hash.encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def gerar_token(usuario_id, senha_hash=None):
-    """Gera o token de login; sem senha_hash, lê a senha atual no banco."""
+def gerar_token(usuario_id, senha_hash=None, papel=None):
+    """Gera o token de login; sem senha_hash, lê senha e perfil no banco."""
     if senha_hash is None:
         with Conexao.conectar() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT senha_hash FROM usuarios WHERE id = %s",
+                    "SELECT senha_hash, papel FROM usuarios WHERE id = %s",
                     (usuario_id,)
                 )
-                senha_hash = cur.fetchone()[0]
+                senha_hash, papel = cur.fetchone()
 
     # O id é UUID: vai no token como texto.
-    return _serializer().dumps({
+    dados = {
         "usuario_id": str(usuario_id),
         "senha": _versao_da_senha(senha_hash),
-    })
+    }
+    if papel is not None:
+        dados["papel"] = papel
+
+    return _serializer().dumps(dados)
 
 
 def _usuario_do_token():
@@ -95,6 +99,10 @@ def _usuario_do_token():
         str(dados.get("senha", "")), _versao_da_senha(usuario[7])
     ):
         return None, "Sua senha foi alterada. Faça login novamente."
+
+    # Perfil trocado depois deste login: é preciso entrar de novo.
+    if dados.get("papel", usuario[3]) != usuario[3]:
+        return None, "Seu perfil foi alterado. Faça login novamente."
 
     return {
         "id": str(usuario[0]),

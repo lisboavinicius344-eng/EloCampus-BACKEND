@@ -41,8 +41,14 @@ def autenticado():
     conexao.__enter__.return_value = conexao
     conexao.cursor.return_value.__enter__.return_value = cursor
 
-    def consultar(_sql, parametros):
-        cursor.fetchone.return_value = USUARIOS.get(parametros[0])
+    def consultar(sql, parametros):
+        usuario = USUARIOS.get(parametros[0])
+
+        # gerar_token lê só a senha e o perfil.
+        if usuario and sql.startswith("SELECT senha_hash, papel"):
+            usuario = (usuario[7], usuario[3])
+
+        cursor.fetchone.return_value = usuario
 
     cursor.execute.side_effect = consultar
 
