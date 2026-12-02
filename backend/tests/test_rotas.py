@@ -430,3 +430,26 @@ def test_validacao_da_reserva_na_retirada(reserva, itens_reservados, mensagem):
 
     with pytest.raises(ValueError, match=mensagem):
         EmprestimoService._validar_reserva(cursor, 8, 30, [2])
+
+
+@pytest.mark.parametrize(
+    ("usuario", "confirmada"),
+    [(1, True), (2, True), (3, False), (4, False)],
+)
+def test_so_a_reserva_da_equipe_nasce_confirmada(
+    cliente, autenticado, usuario, confirmada
+):
+    with patch(
+        "routes.reservas.reserva_service.cadastrar",
+        return_value={"id": 1},
+    ) as cadastrar:
+        resposta = cliente.post(
+            "/api/reservas/",
+            # O cliente não escolhe o status.
+            json={"equipamentos": [1], "status": "aprovada",
+                  "confirmada": True},
+            headers=_cabecalho(usuario),
+        )
+
+    assert resposta.status_code == 201
+    assert cadastrar.call_args.kwargs["confirmada"] is confirmada

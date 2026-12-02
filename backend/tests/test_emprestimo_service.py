@@ -126,3 +126,20 @@ def test_devolucao_rejeita_emprestimo_inexistente():
                 estado_na_devolucao="bom",
                 usuario_id="00000000-0000-4000-8000-000000000002",
             )
+
+
+def test_item_informa_quem_recebeu_a_devolucao():
+    quem = "00000000-0000-4000-8000-000000000002"
+    cursor = MagicMock()
+    cursor.fetchall.return_value = [
+        (5, 10, "Mouse", "P1", "bom", None, "bom", None, quem, "Bia"),
+        (5, 11, "Cabo", "P2", "bom", None, None, None, None, None),
+    ]
+    registro = (5, "30", "Ana", quem, "Caio", None, None, "em_andamento", None)
+
+    itens = EmprestimoService._com_itens(cursor, [registro])[0]["itens"]
+
+    assert itens[0]["recebido_por_id"] == quem
+    assert itens[0]["recebido_por"] == "Bia"
+    assert itens[1]["recebido_por_id"] is None
+    assert itens[1]["recebido_por"] is None

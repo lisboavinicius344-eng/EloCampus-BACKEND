@@ -72,8 +72,9 @@ def cadastrar_reserva():
         }), 400
 
     usuario = g.usuario
+    da_equipe = usuario["papel"] not in PAPEIS_USUARIO_FINAL
 
-    if usuario["papel"] in PAPEIS_USUARIO_FINAL:
+    if not da_equipe:
         solicitante_id = usuario["solicitante_id"]
 
         if solicitante_id is None:
@@ -91,10 +92,15 @@ def cadastrar_reserva():
         dados["usuario_responsavel_id"] = usuario["id"]
 
     try:
-        reserva = reserva_service.cadastrar(dados)
+        # Pedido de aluno ou professor espera aprovação; reserva feita
+        # pela equipe já vale.
+        reserva = reserva_service.cadastrar(dados, confirmada=da_equipe)
 
         return jsonify({
-            "mensagem": "Reserva cadastrada com sucesso.",
+            "mensagem": (
+                "Reserva confirmada." if da_equipe
+                else "Pedido de reserva enviado para aprovação."
+            ),
             "reserva": reserva
         }), 201
 

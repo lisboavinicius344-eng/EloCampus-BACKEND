@@ -168,7 +168,11 @@ class ReservaService:
 
         return reserva
 
-    def cadastrar(self, dados):
+    def cadastrar(self, dados, confirmada=False):
+        """Cria a reserva; confirmada=True já nasce aprovada (equipe).
+
+        As verificações abaixo são as mesmas da aprovação.
+        """
         ids = dados.get("equipamentos")
 
         if not isinstance(ids, list) or not ids:
@@ -367,16 +371,18 @@ class ReservaService:
                         usuario_responsavel_id,
                         data_inicio,
                         data_fim,
-                        observacoes
+                        observacoes,
+                        status
                     )
-                    VALUES (%s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                     RETURNING id
                 """, (
                     solicitante_id,
                     responsavel_id,
                     inicio,
                     fim,
-                    dados.get("observacoes")
+                    dados.get("observacoes"),
+                    "aprovada" if confirmada else "pendente"
                 ))
 
                 reserva_id = cursor.fetchone()[0]
@@ -391,7 +397,10 @@ class ReservaService:
                     """, (reserva_id, equipamento_id))
 
         reserva = self.obter_por_id(reserva_id)
-        self._notificar_com_seguranca(reserva, "nova_reserva")
+        self._notificar_com_seguranca(
+            reserva,
+            "reserva_aprovada" if confirmada else "nova_reserva",
+        )
 
         return reserva
 

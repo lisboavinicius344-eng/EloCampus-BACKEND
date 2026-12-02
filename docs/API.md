@@ -617,7 +617,9 @@ passa para `concluido`.
       "estado_na_retirada": "bom",
       "data_devolucao": null,
       "estado_na_devolucao": null,
-      "observacoes": null
+      "observacoes": null,
+      "recebido_por_id": null,
+      "recebido_por": null
     }
   ]
 }
@@ -627,6 +629,9 @@ passa para `concluido`.
 - `itens` vem em todas as respostas, inclusive na listagem
   `GET /emprestimos`. `numero_patrimonio` é `null` quando o equipamento
   não tem patrimônio.
+- `usuario_responsavel` é quem **entregou**; `itens[].recebido_por` (nome)
+  e `recebido_por_id` são quem **recebeu a devolução** de cada item, e
+  podem ser pessoas diferentes. `null` enquanto o item não volta.
 - Atraso: `status = "em_andamento"` e `data_prevista_devolucao` no passado.
 
 ### Rotas
@@ -714,6 +719,10 @@ A devolução é **um item por chamada**. Informações de conferência
   ]
 }
 ```
+
+A reserva criada pela **equipe** já nasce `aprovada` (só resta retirar ou
+cancelar). O pedido de **aluno ou professor** nasce `pendente` e precisa de
+aprovação.
 
 `status`: `pendente` → `aprovada` | `rejeitada` | `cancelada`;
 `aprovada` → `cancelada` | `concluida` (quando a retirada é registrada).

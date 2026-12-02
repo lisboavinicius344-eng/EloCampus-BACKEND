@@ -513,9 +513,23 @@ class EmprestimoService:
             SELECT
                 ie.emprestimo_id, ie.equipamento_id, eq.nome,
                 eq.numero_patrimonio, ie.estado_na_retirada,
-                ie.data_devolucao, ie.estado_na_devolucao, ie.observacoes
+                ie.data_devolucao, ie.estado_na_devolucao, ie.observacoes,
+                recebimento.usuario_id, recebimento.nome
             FROM itens_emprestimo ie
             JOIN equipamentos eq ON eq.id = ie.equipamento_id
+            -- Quem recebeu fica no histórico, gravado na mesma transação
+            -- (e com o mesmo horário) da devolução.
+            LEFT JOIN LATERAL (
+                SELECT h.usuario_id, u.nome
+                FROM historico_movimentacoes h
+                JOIN usuarios u ON u.id = h.usuario_id
+                WHERE h.emprestimo_id = ie.emprestimo_id
+                  AND h.equipamento_id = ie.equipamento_id
+                  AND h.tipo_movimentacao = 'devolucao'
+                  AND h.data_movimentacao = ie.data_devolucao
+                ORDER BY h.id
+                LIMIT 1
+            ) recebimento ON TRUE
             WHERE ie.emprestimo_id = ANY(%s)
             ORDER BY ie.id
         """, ([e["id"] for e in emprestimos],))
@@ -533,6 +547,8 @@ class EmprestimoService:
                 ),
                 "estado_na_devolucao": item[6],
                 "observacoes": item[7],
+                "recebido_por_id": str(item[8]) if item[8] else None,
+                "recebido_por": item[9],
             })
 
         for emprestimo in emprestimos:
