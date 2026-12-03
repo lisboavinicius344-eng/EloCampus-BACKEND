@@ -41,5 +41,25 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Armazenamento de arquivos para desenvolvimento local:
+  #   docker compose --profile storage up
+  # e, no backend/.env: STORAGE_ENDPOINT=minio:9000, STORAGE_SECURE=false.
+  # Fixe uma versão da imagem depois de conferir qual está disponível. Como
+  # o back fala o protocolo S3, qualquer alternativa compatível serve.
+  minio:
+    image: minio/minio
+    profiles: ["storage"]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:?Defina STORAGE_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY:?Defina STORAGE_SECRET_KEY}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+
 volumes:
   postgres_data:
+  minio_data:

@@ -19,6 +19,7 @@ from routes.monitor import monitor_bp
 from routes.lembretes import lembretes_bp
 from routes.relatorios import relatorios_bp
 from routes.administracao import administracao_bp
+from services.armazenamento import ArmazenamentoIndisponivel
 from services.registro_acesso import registrar_acesso
 
 
@@ -90,6 +91,11 @@ def aplicar_cors(resposta):
 
     resposta.headers.add("Vary", "Origin")
     return resposta
+
+
+@app.errorhandler(ArmazenamentoIndisponivel)
+def armazenamento_fora(erro):
+    return jsonify({"erro": str(erro)}), 503
 
 
 @app.errorhandler(HTTPException)

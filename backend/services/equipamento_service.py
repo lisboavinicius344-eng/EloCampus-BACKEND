@@ -4,7 +4,7 @@ import psycopg
 
 from database.conexao import Conexao
 from models.equipamento import Equipamento
-from services import imagem_equipamento, qr_equipamento, regras
+from services import armazenamento, imagem_equipamento, qr_equipamento, regras
 from services.historico_service import registrar as registrar_historico
 from services.manutencao_service import abrir_automatica
 from services.painel_service import SITUACAO_SQL
@@ -92,6 +92,9 @@ class EquipamentoService:
     def cadastrar(self, dados):
         equipamento = self._validar_dados(dados)
         _, imagem, imagem_tipo = imagem_equipamento.ler(dados)
+        # Com o armazenamento configurado, a foto não entra no PostgreSQL.
+        guardar_fora = imagem is not None and armazenamento.configurado()
+        foto_no_banco = None if guardar_fora else imagem
 
         try:
             with Conexao.conectar() as conexao:
@@ -130,12 +133,21 @@ class EquipamentoService:
                         equipamento["qr_code"],
                         equipamento["observacoes"],
                         equipamento.get("elegibilidade") or "todos",
-                        imagem,
+                        foto_no_banco,
                         imagem_tipo,
                         imagem is not None
                     ))
 
                     equipamento_id = cursor.fetchone()[0]
+
+                    if guardar_fora:
+                        # Dentro da transação: se o envio falhar, nada é gravado.
+                        chave = armazenamento.nova_chave("equipamentos", equipamento_id)
+                        armazenamento.enviar(chave, imagem, imagem_tipo)
+                        cursor.execute(
+                            "UPDATE equipamentos SET imagem_chave = %s WHERE id = %s",
+                            (chave, equipamento_id)
+                        )
 
                     if equipamento["status"] == "manutencao":
                         abrir_automatica(
@@ -161,6 +173,8 @@ class EquipamentoService:
     def atualizar(self, equipamento_id, dados):
         equipamento = self._validar_dados(dados)
         acao_imagem, imagem, imagem_tipo = imagem_equipamento.ler(dados)
+        guardar_fora = imagem is not None and armazenamento.configurado()
+        chave_antiga = None
 
         try:
             with Conexao.conectar() as conexao:
@@ -259,16 +273,31 @@ class EquipamentoService:
                         )
 
                     if acao_imagem != imagem_equipamento.MANTER:
+                        cursor.execute(
+                            "SELECT imagem_chave FROM equipamentos WHERE id = %s",
+                            (equipamento_id,)
+                        )
+                        chave_antiga = cursor.fetchone()[0]
+                        chave_nova = None
+
+                        if guardar_fora:
+                            chave_nova = armazenamento.nova_chave(
+                                "equipamentos", equipamento_id
+                            )
+                            armazenamento.enviar(chave_nova, imagem, imagem_tipo)
+
                         cursor.execute("""
                             UPDATE equipamentos
                             SET imagem = %s,
+                                imagem_chave = %s,
                                 imagem_tipo = %s,
                                 imagem_atualizada_em = CASE
                                     WHEN %s THEN NOW()
                                 END
                             WHERE id = %s
                         """, (
-                            imagem,
+                            None if guardar_fora else imagem,
+                            chave_nova,
                             imagem_tipo,
                             imagem is not None,
                             equipamento_id
@@ -278,6 +307,10 @@ class EquipamentoService:
             raise ValueError(
                 "Já existe um equipamento com esse número de patrimônio."
             ) from None
+
+        # A foto antiga só sai do armazenamento depois que a troca valeu.
+        if chave_antiga:
+            armazenamento.remover(chave_antiga)
 
         equipamento_atualizado = self.obter_por_id(equipamento_id)
         self._notificar_com_seguranca(
@@ -387,16 +420,23 @@ class EquipamentoService:
         with Conexao.conectar() as conexao:
             with conexao.cursor() as cursor:
                 cursor.execute("""
-                    SELECT imagem, imagem_tipo
+                    SELECT imagem, imagem_tipo, imagem_chave
                     FROM equipamentos
-                    WHERE id = %s AND imagem IS NOT NULL
+                    WHERE id = %s
+                      AND (imagem IS NOT NULL OR imagem_chave IS NOT NULL)
                 """, (equipamento_id,))
                 registro = cursor.fetchone()
 
         if registro is None:
             return None
 
-        return bytes(registro[0]), registro[1]
+        imagem, tipo, chave = registro
+
+        if chave:
+            conteudo, _ = armazenamento.ler(chave)
+            return conteudo, tipo
+
+        return bytes(imagem), tipo
 
     @staticmethod
     def _resolver_categoria(cursor, equipamento):

@@ -255,6 +255,7 @@ CREATE TABLE equipamentos (
     imagem              BYTEA,
     imagem_tipo         VARCHAR(20),
     imagem_atualizada_em TIMESTAMPTZ,
+    imagem_chave        VARCHAR(200),
 
     CONSTRAINT equipamentos_nome_nao_vazio
         CHECK (BTRIM(nome) <> ''),
@@ -267,7 +268,7 @@ CREATE TABLE equipamentos (
     CONSTRAINT equipamentos_elegibilidade_valida
         CHECK (elegibilidade IN ('todos', 'somente_funcionarios')),
     CONSTRAINT equipamentos_imagem_completa
-        CHECK ((imagem IS NULL) = (imagem_tipo IS NULL)),
+        CHECK (((imagem IS NOT NULL) OR (imagem_chave IS NOT NULL)) = (imagem_tipo IS NOT NULL)),
     CONSTRAINT equipamentos_imagem_tipo_valido
         CHECK (imagem_tipo IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')),
     CONSTRAINT equipamentos_imagem_tamanho
@@ -287,6 +288,8 @@ COMMENT ON COLUMN equipamentos.elegibilidade IS
     'todos | somente_funcionarios. Alunos não reservam nem recebem emprestado equipamento somente_funcionarios.';
 COMMENT ON COLUMN equipamentos.imagem IS
     'Foto do equipamento, comprimida pelo backend para no máximo 200 KB. Servida publicamente em GET /api/equipamentos/<id>/imagem.';
+COMMENT ON COLUMN equipamentos.imagem_chave IS
+    'Endereço da foto no armazenamento de arquivos (MinIO/S3). Com o armazenamento configurado, a foto fica lá e "imagem" fica vazia.';
 COMMENT ON COLUMN equipamentos.imagem_atualizada_em IS
     'Muda a cada troca de imagem; entra na URL (?v=) para o navegador não usar a versão antiga em cache.';
 
