@@ -1,13 +1,16 @@
 """PDF do termo assinado: pequeno (alguns KB) e sem dependência de fontes."""
+import io
 import unicodedata
 from zoneinfo import ZoneInfo
 
 from fpdf import FPDF
+from PIL import Image
 
 from services import termo_texto
 
 
 FUSO = ZoneInfo("America/Sao_Paulo")
+LARGURA_DESENHO = 75  # mm
 
 
 def _l1(texto):
@@ -35,7 +38,8 @@ def gerar(termo):
 
     termo: {"id", "texto_versao", "solicitante": {"nome", "matricula",
     "email"}, "emprestimo": {"id", "retirada", "prevista"}, "itens":
-    [(nome, patrimonio)], "assinatura": {"nome", "em", "ip"} ou None}
+    [(nome, patrimonio)], "assinatura": {"nome", "em", "ip", e opcionais
+    "imagem" (PNG do desenho), "registrado_por"} ou None}
     Sem assinatura, gera o PDF de conferência, lido antes de assinar.
     """
     pdf = FPDF(format="A4")
@@ -45,7 +49,7 @@ def gerar(termo):
     pdf.set_author("ELO Campus")
     pdf.add_page()
 
-    def linha(texto, tamanho=10.5, estilo="", espaco=6, depois=0):
+    def linha(texto, tamanho=10, estilo="", espaco=5.2, depois=0):
         pdf.set_font("Helvetica", estilo, tamanho)
         pdf.multi_cell(0, espaco, _l1(texto), new_x="LMARGIN", new_y="NEXT")
         if depois:
@@ -75,12 +79,24 @@ def gerar(termo):
 
     linha("Condições", 12, "B", 7)
     for numero, clausula in enumerate(termo_texto.CLAUSULAS, start=1):
-        linha(f"{numero}. {clausula}", espaco=5.5, depois=1.5)
+        linha(f"{numero}. {clausula}", espaco=5, depois=1)
     pdf.ln(2)
 
     linha(termo_texto.ACEITE, 10.5, "I", 5.5, 4)
 
     assinatura = termo["assinatura"]
+    desenho = assinatura.get("imagem") if assinatura else None
+
+    # Título e assinatura nunca ficam em páginas diferentes: se não couber
+    # tudo, o bloco inteiro vai para a página seguinte.
+    necessario = 8 + 5.2 * 5
+    if desenho:
+        largura_px, altura_px = Image.open(io.BytesIO(desenho)).size
+        necessario += LARGURA_DESENHO * altura_px / largura_px + 8
+
+    if pdf.get_y() + necessario > pdf.h - pdf.b_margin:
+        pdf.add_page()
+
     linha("Assinatura eletrônica", 12, "B", 7)
 
     if assinatura is None:
@@ -88,9 +104,20 @@ def gerar(termo):
               "a versão assinada é gerada quando a pessoa manifesta a concordância.")
         return bytes(pdf.output())
 
+    if desenho:
+        pdf.ln(2)
+        largura = LARGURA_DESENHO
+        pdf.image(io.BytesIO(desenho), x=pdf.l_margin, w=largura)
+        pdf.set_draw_color(110, 110, 110)
+        pdf.line(pdf.l_margin, pdf.get_y() + 1, pdf.l_margin + largura + 15, pdf.get_y() + 1)
+        pdf.ln(3)
+
     origem = "nome conforme o cadastro" if assinatura.get("conferido_pelo_cadastro") else "nome digitado pela pessoa"
     linha(f"Assinado por: {assinatura['nome']} ({origem})")
     linha(f"Data e hora: {_data(assinatura['em'])} (horário de Brasília)")
     linha(f"Endereço de acesso (IP): {assinatura['ip'] or 'não informado'}")
+
+    if assinatura.get("registrado_por"):
+        linha(f"Entrega registrada por: {assinatura['registrado_por']}")
 
     return bytes(pdf.output())

@@ -1,16 +1,16 @@
 """Termo de responsabilidade: gerado no empréstimo, assinado por link.
 
-Fluxo (contrato em docs/CONTRATO-DOCUMENTOS-E-TERMOS.md do front):
-1. Ao registrar um empréstimo (com TERMOS_ATIVOS=true), nasce um termo
-   pendente e a pessoa recebe por e-mail um link com validade.
-2. Na página do link ela abre o PDF do termo, confere e manifesta a
-   concordância. O sistema gera o PDF final com a assinatura eletrônica
-   (data, hora e IP), guarda no armazenamento como documento do empréstimo e
-   grava só o vínculo no banco.
-3. A pessoa recebe um e-mail com o link do termo assinado.
+Caminho principal (decisão da equipe): a assinatura é DESENHADA na tela, na
+hora da retirada, com a pessoa na frente do funcionário. No empréstimo é a
+etapa final do passo a passo; na reserva é o "Entregar agora". Com os
+termos ligados ela é obrigatória: sem assinatura, o empréstimo não é
+registrado (ver preparar_assinatura_presencial). O PDF com o desenho dentro
+vira documento do empréstimo e a pessoa recebe a cópia por e-mail.
 
-O código do link nunca é gravado: só o seu SHA-256. O termo não bloqueia o
-empréstimo; fica pendente para a equipe cobrar.
+Plano B (contrato em docs/CONTRATO-DOCUMENTOS-E-TERMOS.md do front): a equipe
+envia um link por e-mail; a pessoa abre o PDF e manifesta a concordância.
+
+O código do link nunca é gravado: só o seu SHA-256.
 """
 import hashlib
 import logging
@@ -18,14 +18,15 @@ import os
 import re
 import secrets
 import unicodedata
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from database.conexao import Conexao
 from services import (
-    armazenamento, documento_service, historico_service, termo_pdf,
-    termo_texto, url_publica,
+    armazenamento, assinatura_imagem, documento_service, historico_service,
+    termo_pdf, termo_texto, url_publica,
 )
 from services.lembrete_service import _html
 from services.n8n_service import _notificar, url_webhook
@@ -131,6 +132,18 @@ def verificar_link_de_leitura(termo_id, codigo):
 def _url_da_equipe(termo_id):
     codigo = _serializador().dumps(str(termo_id))
     return url_publica.api(f"/termos/{termo_id}/documento?t={codigo}")
+
+
+def modelo():
+    """O texto do termo, para a tela mostrar antes de a pessoa assinar, e se
+    os termos estão ligados (com eles desligados, a tela não pede assinatura)."""
+    return {
+        "ativos": ativos(),
+        "titulo": termo_texto.TITULO,
+        "versao": termo_texto.VERSAO,
+        "clausulas": list(termo_texto.CLAUSULAS),
+        "aceite": termo_texto.ACEITE,
+    }
 
 
 # ---------------------------------------------------------------- consultas
@@ -296,22 +309,6 @@ def obter_publico(token):
 
 
 # ---------------------------------------------------------------- criação
-def criar_com_seguranca(emprestimo):
-    """Chamado ao registrar o empréstimo. Nunca derruba o empréstimo."""
-    if not ativos():
-        return
-
-    try:
-        criado = criar_para_emprestimo(emprestimo)
-
-        if criado:
-            _enviar_link(emprestimo["id"], emprestimo["solicitante_id"], criado[1])
-    except Exception:
-        logger.exception(
-            "Não foi possível criar o termo do empréstimo %s.", emprestimo.get("id")
-        )
-
-
 def criar_para_emprestimo(emprestimo):
     """Cria o termo pendente. Retorna (id, token) ou None se já existe."""
     token, token_hash = _novo_token()
@@ -446,12 +443,102 @@ def enviar_assinatura(usuario, emprestimo_id):
     return resposta, enviado
 
 
-# ---------------------------------------------------------------- assinatura
-def assinar(token, concorda, ip, nome=None, matricula=None):
-    """Registra a concordância. nome e matrícula são opcionais: se vierem,
-    a matrícula é conferida com o cadastro e o nome fica registrado."""
+# ---------------------------------------------------------------- assinatura presencial
+def preparar_assinatura_presencial(assinatura, usuario, ip):
+    """Prepara o termo assinado na retirada. Retorna (durante, depois) para
+    entregar ao emprestimo_service.cadastrar, ou (None, None) com os termos
+    desligados (a assinatura enviada, se houver, é ignorada).
+
+    Ligados, a assinatura é obrigatória e é conferida ANTES de qualquer coisa
+    ser gravada (ValueError com a mensagem para a pessoa).
+    - durante(cursor, emprestimo_id): grava o termo e o documento na MESMA
+      transação do empréstimo; se o armazenamento falhar, nada fica gravado.
+    - depois(emprestimo): envia a cópia por e-mail, já com o empréstimo salvo.
+    """
+    if not ativos():
+        return None, None
+
+    if assinatura in (None, ""):
+        raise ValueError("O termo precisa ser assinado antes de concluir.")
+
+    desenho = assinatura_imagem.preparar(assinatura)
+    token, token_hash = _novo_token()
+    gravado = {}
+
+    def durante(cursor, emprestimo_id):
+        gravado["nome"] = _gravar_presencial(
+            cursor, emprestimo_id, desenho, usuario, ip, token_hash
+        )
+
+    def depois(emprestimo):
+        if gravado:
+            _avisar_assinado(emprestimo["solicitante_id"], gravado["nome"], token)
+
+    return durante, depois
+
+
+def _gravar_presencial(cursor, emprestimo_id, desenho, usuario, ip, token_hash):
+    cursor.execute("""
+        SELECT e.solicitante_id, e.data_emprestimo, e.data_prevista_devolucao,
+               s.nome, s.matricula, s.email
+        FROM emprestimos e
+        JOIN solicitantes s ON s.id = e.solicitante_id
+        WHERE e.id = %s
+    """, (emprestimo_id,))
+    solicitante_id, retirada, prevista, nome, matricula, email = cursor.fetchone()
+
+    itens = _equipamentos(cursor, emprestimo_id)
+    agora = datetime.now(timezone.utc)
+    termo_id = uuid.uuid4()
+
+    pdf = termo_pdf.gerar({
+        "id": str(termo_id),
+        "texto_versao": termo_texto.VERSAO,
+        "solicitante": {"nome": nome, "matricula": matricula, "email": email},
+        "emprestimo": {"id": emprestimo_id, "retirada": retirada, "prevista": prevista},
+        "itens": [(n, p) for _, n, p in itens],
+        "assinatura": {
+            "nome": nome, "em": agora, "ip": ip, "imagem": desenho,
+            "registrado_por": usuario["nome"], "conferido_pelo_cadastro": True,
+        },
+    })
+
+    # Quem registrou fica em documentos.criado_por.
+    documento_id = documento_service.inserir(
+        cursor, "emprestimo", emprestimo_id, "termo_responsabilidade",
+        f"Termo assinado por {nome} (assinatura desenhada, presencial)",
+        f"termo-emprestimo-{emprestimo_id}.pdf", pdf, TIPO_PDF, usuario["id"],
+    )
+
+    cursor.execute("""
+        INSERT INTO termos_responsabilidade
+            (id, emprestimo_id, solicitante_id, token_hash, status, texto_versao,
+             expira_em, assinado_em, assinado_nome, assinado_ip, documento_id)
+        VALUES (%s, %s, %s, %s, 'assinado', %s, %s, %s, %s, %s, %s)
+    """, (
+        termo_id, emprestimo_id, solicitante_id, token_hash, termo_texto.VERSAO,
+        agora, agora, nome, (ip or "")[:64] or None, documento_id,
+    ))
+
+    for equipamento_id, _, _ in itens:
+        historico_service.registrar(
+            cursor, equipamento_id, usuario["id"], "termo_assinado",
+            f"Termo de responsabilidade assinado por {nome} na retirada.",
+            emprestimo_id,
+        )
+
+    return nome
+
+
+# ---------------------------------------------------------------- assinatura por link (plano B)
+def assinar(token, concorda, ip, nome=None, matricula=None, assinatura=None):
+    """Registra a concordância pelo link. nome e matrícula são opcionais: se
+    vierem, a matrícula é conferida com o cadastro e o nome fica registrado.
+    assinatura é o desenho (PNG em data URL), também opcional."""
     if concorda is not True:
         raise ValueError("Marque que leu o termo e concorda com ele.")
+
+    desenho = assinatura_imagem.preparar(assinatura) if assinatura else None
 
     nome = str(nome or "").strip()
     matricula = str(matricula or "").strip()
@@ -485,7 +572,7 @@ def assinar(token, concorda, ip, nome=None, matricula=None):
             nome_registrado = nome or termo.nome
             pdf = termo_pdf.gerar(_dados_do_pdf(termo, itens, {
                 "nome": nome_registrado, "em": agora, "ip": ip,
-                "conferido_pelo_cadastro": not nome,
+                "conferido_pelo_cadastro": not nome, "imagem": desenho,
             }))
 
             # Dentro da transação: se o armazenamento falhar, a assinatura

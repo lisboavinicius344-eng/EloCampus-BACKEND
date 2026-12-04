@@ -5,7 +5,7 @@ import psycopg
 
 from database.conexao import Conexao
 from models.emprestimo import Emprestimo
-from services import identificadores, regras, termo_service
+from services import identificadores, regras
 from services.elegibilidade import verificar_elegibilidade
 from services.manutencao_service import abrir_automatica
 from services.n8n_service import (
@@ -72,8 +72,12 @@ class EmprestimoService:
 
                 return self._com_itens(cursor, [registro])[0]
 
-    def cadastrar(self, dados, reserva_id=None):
+    def cadastrar(self, dados, reserva_id=None, durante=None, depois=None):
         """Registra a retirada de equipamentos.
+
+        durante(cursor, emprestimo_id) roda na mesma transação (o termo
+        assinado entra aqui: se falhar, o empréstimo não é gravado);
+        depois(emprestimo) roda com tudo já salvo.
 
         Com reserva_id, a retirada atende a uma reserva aprovada: os
         dados precisam corresponder a ela, e a reserva é concluída na
@@ -297,6 +301,9 @@ class EmprestimoService:
                             WHERE id = %s
                         """, (reserva_id,))
 
+                    if durante is not None:
+                        durante(cursor, emprestimo_id)
+
         except ValueError:
             raise
         except Exception as erro:
@@ -310,7 +317,9 @@ class EmprestimoService:
 
         if emprestimo is not None:
             notificar_novo_emprestimo(emprestimo)
-            termo_service.criar_com_seguranca(emprestimo)
+
+            if depois is not None:
+                depois(emprestimo)
 
         return emprestimo
 

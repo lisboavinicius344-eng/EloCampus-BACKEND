@@ -43,6 +43,9 @@ class Banco:
         self.termos[termo_service._hash(token)] = self.termo(**campos)
         return self
 
+    def cursor(self):
+        return _Cursor(self)
+
     def conectar(self):
         conexao = MagicMock()
         conexao.__enter__.return_value = conexao
@@ -86,6 +89,17 @@ class _Cursor:
             self._um = self._linha_do_termo(t) if t else None
         elif sql.startswith("SELECT eq.id, eq.nome, eq.numero_patrimonio"):
             self._todos = [(1, "Mouse Logitech", "INF-001"), (2, "Cabo HDMI", None)]
+        elif sql.startswith("SELECT e.solicitante_id, e.data_emprestimo"):
+            if params[0] in b.emprestimos:
+                self._um = (b.emprestimos[params[0]], AGORA - timedelta(minutes=1),
+                            AGORA + timedelta(days=2), b.pessoa[0], b.matricula, b.pessoa[1])
+        elif sql.startswith("INSERT INTO termos_responsabilidade") and "'assinado'" in sql:
+            (termo_id, emprestimo_id, solicitante_id, token_hash, versao, expira,
+             assinado_em, nome, ip, documento_id) = params
+            b.termos[token_hash] = b.termo(
+                id=str(termo_id), emprestimo_id=emprestimo_id, solicitante_id=solicitante_id,
+                status="assinado", texto_versao=versao, expira_em=expira,
+                assinado_em=assinado_em, assinado_nome=nome, documento_id=documento_id)
         elif sql.startswith("INSERT INTO termos_responsabilidade") and "ON CONFLICT" in sql:
             emprestimo_id, solicitante_id, token_hash, versao, expira = params
             if any(t["emprestimo_id"] == emprestimo_id for t in b.termos.values()):
@@ -130,7 +144,7 @@ class _Cursor:
             b.documentos[documento_id] = dict(
                 tipo_registro=tipo_registro, registro_id=registro_id,
                 tipo_documento=tipo_documento, nome=nome, content_type=content_type,
-                tamanho=tamanho, sha256=sha, chave=chave)
+                tamanho=tamanho, sha256=sha, chave=chave, criado_por=criado_por)
             self._um = (documento_id,)
         elif sql.startswith("SELECT arquivo_chave FROM documentos WHERE id"):
             self._um = (b.documentos[params[0]]["chave"],)
@@ -213,42 +227,22 @@ def test_so_liga_com_a_variavel_e_o_armazenamento(monkeypatch):
         assert not termo_service.ativos()
 
 
-def test_desligado_nao_toca_no_banco(monkeypatch):
-    monkeypatch.delenv("TERMOS_ATIVOS", raising=False)
-    with patch("services.termo_service.Conexao.conectar") as conectar:
-        termo_service.criar_com_seguranca({"id": 7, "solicitante_id": "30"})
-    conectar.assert_not_called()
-
-
-def test_falha_no_termo_nunca_derruba_o_emprestimo(ambiente):
-    with patch.object(termo_service, "criar_para_emprestimo", side_effect=RuntimeError("x")):
-        termo_service.criar_com_seguranca({"id": 7, "solicitante_id": "30"})
-
-
-# ------------------------------------------------------------------ criação
-def test_criar_guarda_so_o_hash_e_envia_o_link_da_pagina_do_front(ambiente):
+def test_gerar_nao_envia_nada_e_enviar_assinatura_envia(ambiente):
     banco, _, emails = ambiente
+    termo_service.gerar(EQUIPE, 7)
+    assert len(banco.termos) == 1 and not emails
 
-    termo_service.criar_com_seguranca({"id": 7, "solicitante_id": "30"})
-
-    (token_hash, termo), = banco.termos.items()
-    link = emails[0]["mensagem_html"].split("termo-assinatura.html?token=")[1].split('"')[0]
-    assert termo_service._hash(link) == token_hash and link not in str(banco.termos)
-    assert emails[0]["para"] == "ana@t.local" and termo["enviado_em"]
-
-
-def test_um_termo_por_emprestimo(ambiente):
-    banco, _, emails = ambiente
-    termo_service.criar_com_seguranca({"id": 7, "solicitante_id": "30"})
-    termo_service.criar_com_seguranca({"id": 7, "solicitante_id": "30"})
-    assert len(banco.termos) == 1 and len(emails) == 1
+    termo, enviado = termo_service.enviar_assinatura(EQUIPE, 7)
+    token = termo["link_assinatura"].split("token=")[1]
+    assert enviado and len(emails) == 1 and "termo-assinatura.html?token=" in emails[0]["mensagem_html"]
+    assert termo_service._hash(token) in banco.termos and token not in str(banco.termos)
 
 
-def test_sem_email_o_termo_nasce_e_o_link_fica_para_a_equipe(ambiente):
+def test_sem_email_o_link_fica_para_a_equipe(ambiente):
     banco, _, emails = ambiente
     banco.pessoa = ("Ana Beatriz Lima", None)
-    termo_service.criar_com_seguranca({"id": 7, "solicitante_id": "30"})
-    assert len(banco.termos) == 1 and not emails
+    termo, enviado = termo_service.enviar_assinatura(EQUIPE, 7)
+    assert not enviado and not emails and termo["link_assinatura"]
 
 
 # ------------------------------------------------------------------ assinatura

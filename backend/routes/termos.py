@@ -72,6 +72,7 @@ def assinar_termo(token):
         termo = termo_service.assinar(
             token, dados.get("concorda"), ip,
             nome=dados.get("nome"), matricula=dados.get("matricula"),
+            assinatura=dados.get("assinatura"),
         )
     except ValueError as erro:
         # Só tentativas que falham contam: quem assina direito não é barrado.
@@ -98,6 +99,14 @@ def documento_publico(token):
         return _pdf(*termo_service.pdf_publico(token))
     except TermoRecusado as erro:
         return _erro(erro)
+
+
+# ---------------------------------------------------------------- texto do termo
+@termos_bp.route("/modelo", methods=["GET"])
+@requer_autenticacao
+def modelo_do_termo():
+    """Texto do termo e se os termos estão ligados (sem dados de ninguém)."""
+    return jsonify(termo_service.modelo()), 200
 
 
 # ---------------------------------------------------------------- link temporário

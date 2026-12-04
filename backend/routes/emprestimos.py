@@ -1,6 +1,7 @@
 
 from flask import Blueprint, jsonify, request, g
 
+from services import limite_tentativas as limites, termo_service
 from services.cobranca_service import CobrancaService, EnvioIndisponivel
 from services.emprestimo_service import EmprestimoService
 from services.auth_token import (
@@ -78,8 +79,19 @@ def cadastrar_emprestimo():
     # O responsável é identificado pelo token, nunca pelo corpo enviado.
     dados["usuario_responsavel_id"] = g.usuario["id"]
 
+    # Com os termos ligados, a assinatura desenhada é obrigatória e o termo
+    # é gravado junto com o empréstimo (ou nada é gravado).
     try:
-        emprestimo = emprestimo_service.cadastrar(dados)
+        durante, depois = termo_service.preparar_assinatura_presencial(
+            dados.pop("assinatura", None), g.usuario, limites.ip_do_cliente()
+        )
+    except ValueError as erro:
+        return jsonify({"erro": str(erro), "campo": "assinatura"}), 422
+
+    try:
+        emprestimo = emprestimo_service.cadastrar(
+            dados, durante=durante, depois=depois
+        )
 
         return jsonify({
             "mensagem": "Empréstimo cadastrado com sucesso.",

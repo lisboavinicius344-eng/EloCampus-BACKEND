@@ -1215,16 +1215,39 @@ navegador nunca recebe credenciais dele. Contrato combinado com o front em
 
 ## 20. Termos de responsabilidade
 
-Um termo por empréstimo, assinado pela pessoa por um link enviado por e-mail.
-**Desligado por padrão:** só funciona com `TERMOS_ATIVOS=true` **e** o
-armazenamento configurado. O termo **não bloqueia** o empréstimo: fica
-pendente para a equipe cobrar.
+Um termo por empréstimo. **Desligado por padrão:** só funciona com
+`TERMOS_ATIVOS=true` **e** o armazenamento configurado.
+
+### Assinatura desenhada na retirada (caminho principal)
+
+A pessoa assina **desenhando** num quadro na tela, na hora da retirada, na
+frente do funcionário. Com os termos ligados, a assinatura é **obrigatória**:
+sem ela, nada é registrado.
+
+- **Empréstimo:** `POST /emprestimos` recebe também `assinatura` (imagem PNG
+  em data URL, `data:image/png;base64,...`).
+- **Reserva:** `POST /reservas/<id>/retirar` ("Entregar agora") recebe o mesmo
+  campo `assinatura` no corpo.
+- O empréstimo, o termo assinado e o arquivo PDF são gravados **na mesma
+  transação**: se o armazenamento falhar, o empréstimo também não é gravado
+  (503). A pessoa recebe a cópia por e-mail.
+- **A imagem é conferida no servidor:** só PNG, até 600 KB, não pode estar em
+  branco nem ser só um pontinho (traço claro que some no fundo branco também
+  é recusado). É recortada e comprimida. Erro: **422** com
+  `{ "erro", "campo": "assinatura" }`.
+- Com os termos **desligados**, o campo `assinatura` é ignorado e o
+  empréstimo funciona como sempre.
+- O PDF traz o desenho, o nome conforme o cadastro, data, hora, o IP da máquina
+  e **quem registrou a entrega** (também em `documentos.criado_por`).
+
+### Plano B: assinatura por link de e-mail
 
 | Método e rota | Quem | Descrição |
 |---|---|---|
 | `GET /emprestimos/<id>/termo` | equipe ou o dono | `{ "termo": {...} }`, ou `{ "termo": null }` se o empréstimo ainda não tem termo |
 | `POST /emprestimos/<id>/termo/gerar` | admin, operador | Gera de forma idempotente (para empréstimos feitos antes dos termos) |
 | `POST /emprestimos/<id>/termo/enviar-assinatura` | admin, operador | Novo link, enviado por e-mail → `{ "mensagem", "email_enviado", "termo" }`, com `termo.link_assinatura` |
+| `GET /termos/modelo` | logado | `{ "ativos", "titulo", "versao", "clausulas", "aceite" }`: o texto para mostrar **antes** de a pessoa assinar e se os termos estão ligados (desligados, a tela não pede assinatura) |
 | `GET /termos/assinatura/<token>` | público | Dados para a página do link |
 | `POST /termos/assinatura/<token>/assinar` | público | Corpo `{ "concorda": true }` → `{ "termo" }` |
 | `GET /termos/assinatura/<token>/documento` | público | O PDF do termo |
@@ -1241,8 +1264,9 @@ pendente para a equipe cobrar.
   o PDF assinado, que também aparece como documento do empréstimo
   (`tipo_documento: termo_responsabilidade`).
 - **Assinatura:** o corpo mínimo é `{ "concorda": true }`. Opcionalmente
-  `nome` (fica registrado como quem assinou) e `matricula` (conferida com o
-  cadastro; se não bater, 422). O PDF assinado traz nome, data, hora e IP, e
+  `nome` (fica registrado como quem assinou), `matricula` (conferida com o
+  cadastro; se não bater, 422) e `assinatura` (o desenho, no mesmo formato
+  acima). O PDF assinado traz nome, data, hora e IP, e
   o hash do arquivo fica no banco. Quem assina recebe a cópia por e-mail.
 - **Link:** o código é aleatório (256 bits), vale `TERMO_VALIDADE_HORAS`
   (padrão 72) e **só o hash dele é gravado**. `enviar-assinatura` troca o

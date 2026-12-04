@@ -64,15 +64,19 @@ ponta**: teste o backup e a restauração.
 20). O termo vem **desligado**: só liga com `TERMOS_ATIVOS=true`, e isso só
 deve acontecer **depois que o backup estiver funcionando e testado**.
 
-Como funciona:
+Como funciona (decisão da equipe: **assinatura desenhada, presencial**):
 
-1. Ao registrar um empréstimo, nasce o termo e a pessoa recebe por e-mail um
-   link com validade (72 h).
-2. Na página do link ela abre o PDF, confere e manifesta a concordância.
-3. O sistema gera o PDF com a assinatura eletrônica (data, hora e IP), guarda
-   no armazenamento **como documento do empréstimo** e grava só o vínculo e o
-   hash. A pessoa recebe a cópia por e-mail.
-4. Documentos avulsos (comprovantes, fotos, notas) seguem o mesmo caminho:
+1. **Empréstimo:** a última etapa do passo a passo é "Assinar". A pessoa lê o
+   termo e desenha a assinatura no quadro, na frente do funcionário.
+2. **Reserva:** reservar não exige assinatura. Ela acontece na retirada, no
+   botão "Entregar agora".
+3. O sistema gera o PDF com o desenho, guarda no armazenamento **como
+   documento do empréstimo** e grava só o vínculo e o hash, tudo na mesma
+   transação do empréstimo. A assinatura é obrigatória: sem ela, nada é
+   registrado. A pessoa recebe a cópia por e-mail.
+4. **Plano B:** link por e-mail com "concordo", para quando a pessoa não
+   está presente (a equipe pede pelo botão de enviar assinatura).
+5. Documentos avulsos (comprovantes, fotos, notas) seguem o mesmo caminho:
    upload pela equipe, imagens comprimidas, link temporário para abrir.
 
 Para colocar no ar (nesta ordem):
@@ -92,11 +96,11 @@ instituição** (o código foi feito com estes padrões e é fácil de mudar):
 - **O texto do termo é um rascunho** (`services/termo_texto.py`). Precisa de
   revisão jurídica. Ao mudar uma cláusula, mude a `VERSAO`: cada termo guarda
   a versão que a pessoa leu.
-- **Assinatura eletrônica simples:** aceite + data + hora + IP + hash do
-  arquivo. A página do front envia só "concordo". Para mais evidência, o back
-  já aceita `nome` e `matricula` no corpo; falta o front pedir.
-- **Não bloqueia o empréstimo** sem termo assinado (fica pendente). Bloquear
-  é uma mudança pequena, se a equipe decidir.
+- **Assinatura eletrônica simples:** desenho + data + hora + IP da máquina +
+  quem registrou a entrega + hash do arquivo. Se a instituição exigir outro
+  nível (certificado digital, por exemplo), é uma decisão fora do código.
+- **A assinatura é obrigatória** na retirada (empréstimo e "Entregar agora").
+  Se o armazenamento estiver fora do ar, a retirada não é registrada.
 - **Validade do link:** 72 horas (`TERMO_VALIDADE_HORAS`); a equipe pode gerar
   outro quando quiser.
 - **Guarda e LGPD:** por quanto tempo guardar, quem acessa e o que fazer ao

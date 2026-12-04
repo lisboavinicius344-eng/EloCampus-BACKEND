@@ -1,6 +1,7 @@
 
 from flask import Blueprint, jsonify, request, g
 
+from services import limite_tentativas as limites, termo_service
 from services.emprestimo_service import EmprestimoService
 from services.reserva_service import ReservaService
 from services.auth_token import (
@@ -202,6 +203,15 @@ def registrar_retirada(reserva_id):
     if reserva is None:
         return jsonify({"erro": "Reserva não encontrada."}), 404
 
+    # A assinatura do termo acontece aqui, na retirada, com a pessoa na
+    # frente do funcionário.
+    try:
+        durante, depois = termo_service.preparar_assinatura_presencial(
+            dados.get("assinatura"), g.usuario, limites.ip_do_cliente()
+        )
+    except ValueError as erro:
+        return jsonify({"erro": str(erro), "campo": "assinatura"}), 422
+
     try:
         emprestimo = emprestimo_service.cadastrar(
             {
@@ -219,6 +229,8 @@ def registrar_retirada(reserva_id):
                 "usuario_responsavel_id": g.usuario["id"],
             },
             reserva_id=reserva_id,
+            durante=durante,
+            depois=depois,
         )
 
         return jsonify({
