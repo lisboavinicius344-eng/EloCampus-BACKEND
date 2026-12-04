@@ -288,6 +288,8 @@ def test_assinatura_guarda_o_pdf_como_documento_do_emprestimo(ambiente):
     assert resposta["status"] == "assinado" and termo["documento_id"] == documento_id
     assert (documento["tipo_registro"], documento["tipo_documento"]) == ("emprestimo", "termo_responsabilidade")
     assert tipo == "application/pdf" and documento["sha256"] == hashlib.sha256(pdf).hexdigest()
+    # O termo assinado fica na pasta própria do armazenamento, não em "documentos".
+    assert documento["chave"].startswith("termos/emprestimo/")
     assert termo["assinado_nome"] == "Ana Beatriz Lima"  # só "concorda": usa o cadastro
     assert len(banco.historico) == 2 and "termo_assinado" in banco.historico[0]
     assert emails and "Termo assinado" in emails[-1]["mensagem_html"]

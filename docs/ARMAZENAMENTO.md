@@ -109,3 +109,13 @@ instituição** (o código foi feito com estes padrões e é fácil de mudar):
 - **Guarda e LGPD:** por quanto tempo guardar, quem acessa e o que fazer ao
   zerar os dados (hoje, "zerar dados" apaga os termos e os arquivos de
   empréstimos e equipamentos, mas preserva os documentos de solicitantes).
+
+### Pastas no bucket
+
+| Pasta | O que guarda |
+|---|---|
+| `equipamentos/{id}/{uuid}` | fotos dos equipamentos |
+| `termos/emprestimo/{id}/{uuid}` | PDFs dos termos de responsabilidade assinados |
+| `documentos/{tipo}/{id}/{uuid}` | demais anexos enviados pela equipe |
+
+O termo assinado é gravado em `termos/` por `termo_service` (constante `PASTA_DOS_TERMOS`). Backup e regras de acesso podem tratar essa pasta à parte.

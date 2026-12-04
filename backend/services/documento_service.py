@@ -129,10 +129,12 @@ def preparar_arquivo(conteudo):
 
 
 def inserir(cursor, tipo_registro, registro_id, tipo_documento, descricao,
-            nome_arquivo, conteudo, content_type, usuario_id=None):
+            nome_arquivo, conteudo, content_type, usuario_id=None,
+            pasta="documentos"):
     """Guarda o arquivo e grava a linha, dentro da transação de quem chama.
-    Retorna o id do documento."""
-    chave = armazenamento.nova_chave("documentos", tipo_registro, registro_id)
+    `pasta` é a pasta no armazenamento (os termos assinados vão para
+    "termos"). Retorna o id do documento."""
+    chave = armazenamento.nova_chave(pasta, tipo_registro, registro_id)
     armazenamento.enviar(chave, conteudo, content_type)
 
     cursor.execute("""

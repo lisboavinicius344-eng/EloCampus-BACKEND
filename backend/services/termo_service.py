@@ -37,6 +37,8 @@ logger = logging.getLogger(__name__)
 WEBHOOK = "N8N_EMAIL_WEBHOOK_URL"
 VALIDADE_PADRAO_HORAS = 72
 TIPO_PDF = "application/pdf"
+# Pasta do armazenamento onde ficam os termos assinados.
+PASTA_DOS_TERMOS = "termos"
 VALIDADE_DO_LINK_DE_LEITURA = 10 * 60
 
 
@@ -543,6 +545,7 @@ def _gravar_presencial(cursor, emprestimo_id, desenho, usuario, ip, token_hash):
         cursor, "emprestimo", emprestimo_id, "termo_responsabilidade",
         f"Termo assinado por {nome} (assinatura desenhada, presencial)",
         f"termo-emprestimo-{emprestimo_id}.pdf", pdf, TIPO_PDF, usuario["id"],
+        pasta=PASTA_DOS_TERMOS,
     )
 
     cursor.execute("""
@@ -616,6 +619,7 @@ def assinar(token, concorda, ip, nome=None, matricula=None, assinatura=None):
                 cursor, "emprestimo", termo.emprestimo_id, "termo_responsabilidade",
                 f"Termo assinado por {nome_registrado}",
                 f"termo-emprestimo-{termo.emprestimo_id}.pdf", pdf, TIPO_PDF,
+                pasta=PASTA_DOS_TERMOS,
             )
 
             cursor.execute("""
