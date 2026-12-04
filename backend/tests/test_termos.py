@@ -90,7 +90,7 @@ class _Cursor:
                 t = next((x for x in b.termos.values() if x["id"] == params[0]), None)
             self._um = self._linha_do_termo(t) if t else None
         elif sql.startswith("SELECT eq.id, eq.nome, eq.numero_patrimonio"):
-            self._todos = [(1, "Mouse Logitech", "INF-001", None), (2, "Cabo HDMI", None, "Cabo de 2 m")]
+            self._todos = [(1, "Mouse Logitech", "INF-001"), (2, "Cabo HDMI", None)]
         elif sql.startswith("SELECT e.solicitante_id, e.data_emprestimo"):
             if params[0] in b.emprestimos:
                 self._um = (b.emprestimos[params[0]], AGORA - timedelta(minutes=1),
@@ -206,7 +206,7 @@ def _dados(assinatura):
         "solicitante": {"nome": "Zoë Ćirić Lima", "email": "z@t.local",
                         "vinculo": "Discente", "setor": "Engenharia – Civil"},
         "emprestimo": {"id": 7, "retirada": AGORA, "prevista": AGORA + timedelta(days=2)},
-        "itens": [("Mouse – sem fio", "INF-001", "Cabo USB"), ("Cabo", None, None)],
+        "itens": [("Mouse – sem fio", "INF-001"), ("Cabo", None)],
         "assinatura": assinatura,
     }
 

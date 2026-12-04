@@ -147,18 +147,17 @@ def _tabela_de_equipamentos(pdf, itens):
     cabecalho = FontFace(emphasis="BOLD", color=BRANCO, fill_color=ROXO)
 
     with pdf.table(
-        col_widths=(80, 45, 45), width=LARGURA, line_height=5, padding=1.6,
+        col_widths=(110, 60), width=LARGURA, line_height=5, padding=1.6,
         borders_layout="ALL", text_align="LEFT", headings_style=cabecalho,
     ) as tabela:
         linha = tabela.row()
-        for titulo in ("Equipamento", "Nº de patrimônio", "Acessórios"):
+        for titulo in ("Equipamento", "Nº de patrimônio"):
             linha.cell(_l1(titulo))
 
-        for nome, patrimonio, acessorios in itens:
+        for nome, patrimonio in itens:
             linha = tabela.row()
             linha.cell(_l1(nome), style=_valor())
             linha.cell(_l1(patrimonio or "—"), style=_valor())
-            linha.cell(_l1(acessorios or "—"), style=_valor())
 
 
 def _datas(pdf, retirada, prevista):
@@ -288,7 +287,7 @@ def gerar(termo):
     termo: {"id", "numero", "texto_versao",
             "solicitante": {"nome", "email", "vinculo", "setor"},
             "emprestimo": {"id", "retirada", "prevista"},
-            "itens": [(nome, patrimonio, acessorios)],
+            "itens": [(nome, patrimonio)],
             "assinatura": None ou {"nome", "em", "ip", "imagem" (PNG, opcional),
                                    "operador" (quem entregou, opcional),
                                    "codigo"}}

@@ -182,7 +182,7 @@ _BASE = """
 """
 
 _ITENS = """
-    SELECT eq.id, eq.nome, eq.numero_patrimonio, ie.observacoes
+    SELECT eq.id, eq.nome, eq.numero_patrimonio
     FROM itens_emprestimo ie
     JOIN equipamentos eq ON eq.id = ie.equipamento_id
     WHERE ie.emprestimo_id = %s
@@ -252,15 +252,14 @@ def _dados_do_pdf(termo, itens, assinatura=None):
             "id": termo.emprestimo_id, "retirada": termo.retirada,
             "prevista": termo.prevista,
         },
-        # Acessórios: a observação do item registrada na retirada, se houver.
-        "itens": [(n, p, acessorios) for _, n, p, acessorios in itens],
+        "itens": [(n, p) for _, n, p in itens],
         "assinatura": assinatura,
     }
 
 
 def _para_dict(termo, itens, url=None, link_assinatura=None):
     """O objeto de termo do contrato com o front."""
-    nomes = ", ".join(n for _, n, _, _ in itens)
+    nomes = ", ".join(n for _, n, _ in itens)
     resposta = {
         "id": str(termo.id),
         "status": termo.situacao,
@@ -268,7 +267,7 @@ def _para_dict(termo, itens, url=None, link_assinatura=None):
         "solicitante_nome": termo.nome,
         "equipamento_nome": nomes,
         "equipamentos": [
-            {"id": i, "nome": n, "numero_patrimonio": p} for i, n, p, _ in itens
+            {"id": i, "nome": n, "numero_patrimonio": p} for i, n, p in itens
         ],
         "gerado_em": termo.criado_em.isoformat(),
         "atualizado_em": (termo.assinado_em or termo.enviado_em or termo.criado_em).isoformat(),
@@ -531,7 +530,7 @@ def _gravar_presencial(cursor, emprestimo_id, desenho, usuario, ip, token_hash):
             "nome": nome, "email": email, "vinculo": _vinculo(tipo), "setor": setor,
         },
         "emprestimo": {"id": emprestimo_id, "retirada": retirada, "prevista": prevista},
-        "itens": [(n, p, acessorios) for _, n, p, acessorios in itens],
+        "itens": [(n, p) for _, n, p in itens],
         "assinatura": {
             "nome": nome, "em": agora, "ip": ip, "imagem": desenho,
             "operador": usuario["nome"],
@@ -556,7 +555,7 @@ def _gravar_presencial(cursor, emprestimo_id, desenho, usuario, ip, token_hash):
         agora, agora, nome, (ip or "")[:64] or None, documento_id,
     ))
 
-    for equipamento_id, _, _, _ in itens:
+    for equipamento_id, _, _ in itens:
         historico_service.registrar(
             cursor, equipamento_id, usuario["id"], "termo_assinado",
             f"Termo de responsabilidade assinado por {nome} na retirada.",
@@ -626,7 +625,7 @@ def assinar(token, concorda, ip, nome=None, matricula=None, assinatura=None):
                 WHERE id = %s
             """, (agora, nome_registrado, (ip or "")[:64] or None, documento_id, termo.id))
 
-            for equipamento_id, _, _, _ in itens:
+            for equipamento_id, _, _ in itens:
                 historico_service.registrar(
                     cursor, equipamento_id, None, "termo_assinado",
                     f"Termo de responsabilidade assinado por {nome_registrado}.",

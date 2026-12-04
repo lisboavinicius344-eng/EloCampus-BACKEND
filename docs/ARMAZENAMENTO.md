@@ -97,9 +97,8 @@ instituição** (o código foi feito com estes padrões e é fácil de mudar):
   (`services/termo_texto.py`). Falta a revisão de quem responde pela
   instituição. Ao mudar uma cláusula, mude a `VERSAO`: cada termo guarda a
   versão que a pessoa leu. O layout do PDF fica em `services/termo_pdf.py`.
-- **Acessórios:** a coluna existe no modelo, mas hoje o sistema não pergunta
-  os acessórios na retirada; sai `-`. Para preencher, a tela precisa de um
-  campo por equipamento (ou a coluna sai do modelo).
+- **Acessórios:** a coluna saiu do termo por decisão da equipe (o sistema não
+  tem esse dado).
 - **Assinatura eletrônica simples:** desenho + data + hora + IP da máquina +
   quem registrou a entrega + hash do arquivo. Se a instituição exigir outro
   nível (certificado digital, por exemplo), é uma decisão fora do código.

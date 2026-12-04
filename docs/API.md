@@ -1248,7 +1248,6 @@ sem ela, nada é registrado.
   | Nome, E-mail | Cadastro do solicitante |
   | Vínculo / Setor | `tipo` do cadastro (Discente, Docente, Servidor, Técnico, Externo) e `setor` |
   | Equipamento, Nº de patrimônio | Cada item do empréstimo (uma linha por item) |
-  | Acessórios | Observação do item na retirada; `-` quando não há (hoje a tela não pergunta) |
   | Retirada, Devolução prevista | Datas do empréstimo |
   | Assinatura | O desenho enviado |
   | Entregue por | Funcionário logado que registrou (também em `documentos.criado_por`) |
