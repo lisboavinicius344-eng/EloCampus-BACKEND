@@ -1237,8 +1237,23 @@ sem ela, nada é registrado.
   `{ "erro", "campo": "assinatura" }`.
 - Com os termos **desligados**, o campo `assinatura` é ignorado e o
   empréstimo funciona como sempre.
-- O PDF traz o desenho, o nome conforme o cadastro, data, hora, o IP da máquina
-  e **quem registrou a entrega** (também em `documentos.criado_por`).
+- O PDF segue o **modelo do termo da UFOB** (cabeçalho com logotipo, dados do
+  responsável, tabela de equipamentos, cláusulas, assinatura desenhada, "Entregue
+  por", local e data, **código de verificação**). Cada campo vem de:
+
+  | Campo do modelo | De onde vem |
+  |---|---|
+  | Termo nº | `ano-00000` com o número do empréstimo (ex.: `2026-00042`) |
+  | Empréstimo nº | Número do empréstimo |
+  | Nome, E-mail | Cadastro do solicitante |
+  | Vínculo / Setor | `tipo` do cadastro (Discente, Docente, Servidor, Técnico, Externo) e `setor` |
+  | Equipamento, Nº de patrimônio | Cada item do empréstimo (uma linha por item) |
+  | Acessórios | Observação do item na retirada; `-` quando não há (hoje a tela não pergunta) |
+  | Retirada, Devolução prevista | Datas do empréstimo |
+  | Assinatura | O desenho enviado |
+  | Entregue por | Funcionário logado que registrou (também em `documentos.criado_por`) |
+  | Local e data | `Lapa-BA` e a hora da assinatura |
+  | Código de verificação | Calculado do termo, do empréstimo e do instante da assinatura; também vem em `termo.codigo_verificacao` |
 
 ### Plano B: assinatura por link de e-mail
 
@@ -1247,7 +1262,7 @@ sem ela, nada é registrado.
 | `GET /emprestimos/<id>/termo` | equipe ou o dono | `{ "termo": {...} }`, ou `{ "termo": null }` se o empréstimo ainda não tem termo |
 | `POST /emprestimos/<id>/termo/gerar` | admin, operador | Gera de forma idempotente (para empréstimos feitos antes dos termos) |
 | `POST /emprestimos/<id>/termo/enviar-assinatura` | admin, operador | Novo link, enviado por e-mail → `{ "mensagem", "email_enviado", "termo" }`, com `termo.link_assinatura` |
-| `GET /termos/modelo` | logado | `{ "ativos", "titulo", "versao", "clausulas", "aceite" }`: o texto para mostrar **antes** de a pessoa assinar e se os termos estão ligados (desligados, a tela não pede assinatura) |
+| `GET /termos/modelo` | logado | `{ "ativos", "titulo", "versao", "introducao", "clausulas", "aceite" }`: o texto para mostrar **antes** de a pessoa assinar e se os termos estão ligados (desligados, a tela não pede assinatura) |
 | `GET /termos/assinatura/<token>` | público | Dados para a página do link |
 | `POST /termos/assinatura/<token>/assinar` | público | Corpo `{ "concorda": true }` → `{ "termo" }` |
 | `GET /termos/assinatura/<token>/documento` | público | O PDF do termo |

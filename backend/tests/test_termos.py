@@ -26,6 +26,7 @@ class Banco:
         self.historico = []
         self.pessoa = ("Ana Beatriz Lima", email)
         self.matricula = matricula
+        self.tipo, self.setor = "aluno", "Engenharia Civil"
         self.emprestimos = {7: "30"}
 
     def termo(self, **campos):
@@ -71,6 +72,7 @@ class _Cursor:
             t["texto_versao"], t["solicitante_id"], t["criado_em"],
             t["enviado_em"], t["assinado_em"], t["assinado_nome"],
             t["documento_id"], self.b.pessoa[0], self.b.matricula, self.b.pessoa[1],
+            self.b.tipo, self.b.setor,
             AGORA - timedelta(hours=1), AGORA + timedelta(days=2),
         )
 
@@ -88,11 +90,12 @@ class _Cursor:
                 t = next((x for x in b.termos.values() if x["id"] == params[0]), None)
             self._um = self._linha_do_termo(t) if t else None
         elif sql.startswith("SELECT eq.id, eq.nome, eq.numero_patrimonio"):
-            self._todos = [(1, "Mouse Logitech", "INF-001"), (2, "Cabo HDMI", None)]
+            self._todos = [(1, "Mouse Logitech", "INF-001", None), (2, "Cabo HDMI", None, "Cabo de 2 m")]
         elif sql.startswith("SELECT e.solicitante_id, e.data_emprestimo"):
             if params[0] in b.emprestimos:
                 self._um = (b.emprestimos[params[0]], AGORA - timedelta(minutes=1),
-                            AGORA + timedelta(days=2), b.pessoa[0], b.matricula, b.pessoa[1])
+                            AGORA + timedelta(days=2), b.pessoa[0], b.matricula, b.pessoa[1],
+                            b.tipo, b.setor)
         elif sql.startswith("INSERT INTO termos_responsabilidade") and "'assinado'" in sql:
             (termo_id, emprestimo_id, solicitante_id, token_hash, versao, expira,
              assinado_em, nome, ip, documento_id) = params
@@ -199,17 +202,44 @@ def _assinar(token="TOKEN", concorda=True, ip="10.0.0.9", **extras):
 # ------------------------------------------------------------------ PDF
 def _dados(assinatura):
     return {
-        "id": "abc", "texto_versao": "v1",
-        "solicitante": {"nome": "Zoë Ćirić Lima", "matricula": "1", "email": "z@t.local"},
+        "id": "abc", "numero": "2026-00007", "texto_versao": "v1",
+        "solicitante": {"nome": "Zoë Ćirić Lima", "email": "z@t.local",
+                        "vinculo": "Discente", "setor": "Engenharia – Civil"},
         "emprestimo": {"id": 7, "retirada": AGORA, "prevista": AGORA + timedelta(days=2)},
-        "itens": [("Mouse – sem fio", "INF-001"), ("Cabo", None)],
+        "itens": [("Mouse – sem fio", "INF-001", "Cabo USB"), ("Cabo", None, None)],
         "assinatura": assinatura,
     }
 
 
 def test_pdf_assinado_e_pequeno_e_aceita_caracteres_fora_do_latin1():
-    pdf = termo_pdf.gerar(_dados({"nome": "Zoë Ćirić Lima", "em": AGORA, "ip": None}))
-    assert pdf.startswith(b"%PDF") and len(pdf) < 30_000
+    pdf = termo_pdf.gerar(_dados({"nome": "Zoë Ćirić Lima", "em": AGORA, "ip": None,
+                                  "operador": "Carlos", "codigo": "AAAA-BBBB-CCCC-DDDD"}))
+    assert pdf.startswith(b"%PDF") and len(pdf) < 80_000
+
+
+def test_letras_que_a_fonte_nao_tem_viram_parecidas():
+    assert termo_pdf._l1("a – b “c” …") == 'a - b "c" ...'
+    assert termo_pdf._l1("Ćirić") == "Ciric" and termo_pdf._l1(None) == ""
+
+
+def test_numero_e_codigo_do_termo():
+    assert termo_service.numero_do_termo(2026, 42) == "2026-00042"
+    codigo = termo_service.codigo_de_verificacao(ID_TERMO, 7, AGORA)
+    assert len(codigo) == 19 and codigo.count("-") == 3 and codigo == codigo.upper()
+    assert codigo == termo_service.codigo_de_verificacao(ID_TERMO, 7, AGORA)           # recalculável
+    assert codigo != termo_service.codigo_de_verificacao(ID_TERMO, 8, AGORA)           # outro empréstimo
+    assert codigo != termo_service.codigo_de_verificacao(ID_TERMO, 7, AGORA + timedelta(seconds=1))
+    assert codigo != termo_service.codigo_de_verificacao("33333333-3333-4333-8333-333333333333", 7, AGORA)
+
+
+def test_texto_do_modelo_ufob_para_a_tela():
+    modelo = termo_service.modelo()
+    assert len(modelo["clausulas"]) == 6 and modelo["clausulas"][0].startswith("Guarda e conservação.")
+    assert "UFOB" in modelo["clausulas"][1] and modelo["introducao"] and modelo["aceite"]
+
+
+def test_vinculo_como_no_modelo():
+    assert [termo_service._vinculo(t) for t in ("aluno", "professor", "servidor")] == ["Discente", "Docente", "Servidor"]
 
 
 def test_pdf_de_conferencia_sai_sem_assinatura():
@@ -424,7 +454,15 @@ def test_link_de_leitura_da_equipe_vale_so_para_o_proprio_termo(ambiente):
 def test_termo_assinado_aponta_para_o_documento_do_armazenamento(ambiente):
     ambiente[0].com_termo("TOKEN")
     _assinar()
-    assert "/documentos/" in termo_service.do_emprestimo(EQUIPE, 7)["url"]
+    termo = termo_service.do_emprestimo(EQUIPE, 7)
+    assert "/documentos/" in termo["url"]
+    assert termo["codigo_verificacao"] == termo_service.codigo_de_verificacao(
+        ID_TERMO, 7, next(iter(ambiente[0].termos.values()))["assinado_em"])
+
+
+def test_termo_pendente_nao_tem_codigo(ambiente):
+    ambiente[0].com_termo("TOKEN")
+    assert "codigo_verificacao" not in termo_service.do_emprestimo(EQUIPE, 7)
 
 
 # ------------------------------------------------------------------ rotas

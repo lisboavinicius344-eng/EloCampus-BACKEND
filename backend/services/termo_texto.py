@@ -1,33 +1,56 @@
 """Texto do termo de responsabilidade.
 
-RASCUNHO: o texto jurídico precisa ser revisto por quem responde pela
-instituição antes de valer. Ao mudar qualquer cláusula, mude VERSAO: o
-termo assinado guarda a versão do texto que a pessoa leu.
+Texto do modelo enviado pela equipe (UFOB, Campus Lapa). Para mudar uma
+cláusula, edite aqui; ao mudar qualquer texto, mude VERSAO: cada termo
+assinado guarda a versão que a pessoa leu. A revisão final do texto cabe a
+quem responde pela instituição.
 """
 
-VERSAO = "2026-12-rascunho"
+VERSAO = "2026-12-ufob-1"
 
-TITULO = "Termo de responsabilidade pelo uso de equipamentos"
+TITULO = "Termo de responsabilidade pelo empréstimo de equipamentos"
 
+INSTITUICAO = "UNIVERSIDADE FEDERAL DO OESTE DA BAHIA"
+UNIDADE = "Campus Lapa · Setor de Tecnologia da Informação"
+SISTEMA = "Sistema de Empréstimo de Equipamentos"
+LOCAL = "Lapa-BA"
+RODAPE = "EloCampus · UFOB – Campus Lapa"
+
+INTRODUCAO = (
+    "O responsável declara ter recebido os equipamentos acima em perfeito "
+    "estado de funcionamento e compromete-se a:"
+)
+
+# (título, texto) de cada cláusula.
 CLAUSULAS = (
-    "Recebo os equipamentos listados neste termo em condições de uso, "
-    "conforme registrado no empréstimo, e me responsabilizo pela sua guarda "
-    "e conservação enquanto estiverem comigo.",
-    "Usarei os equipamentos somente para atividades acadêmicas ou "
-    "institucionais, e não os cederei a outras pessoas.",
-    "Devolverei os equipamentos à equipe do acervo até o prazo informado, nas "
-    "mesmas condições em que os recebi, ressalvado o desgaste natural do uso.",
-    "Em caso de perda, furto, defeito ou dano, avisarei a equipe do acervo "
-    "imediatamente. Reconheço que a reposição ou o reparo seguem as normas "
-    "da instituição.",
-    "Estou ciente de que, enquanto houver devolução atrasada, não posso fazer "
-    "novos empréstimos nem reservas.",
-    "Meus dados (nome, matrícula e e-mail) e o registro deste aceite (data, "
-    "hora e endereço de acesso) serão guardados pela instituição para "
-    "comprovação deste termo, conforme a Lei Geral de Proteção de Dados.",
+    ("Guarda e conservação.",
+     "Zelar pela guarda e pela conservação dos equipamentos durante todo o "
+     "período do empréstimo."),
+    ("Uso institucional.",
+     "Utilizá-los exclusivamente em atividades acadêmicas ou administrativas "
+     "da UFOB, sendo vedados o empréstimo e a cessão a terceiros."),
+    ("Prazo de devolução.",
+     "Devolvê-los ao Setor de TI até a data prevista, em bom estado e com "
+     "todos os acessórios."),
+    ("Perda, dano, furto ou roubo.",
+     "Comunicar imediatamente ao Setor de TI qualquer ocorrência (com boletim "
+     "de ocorrência em caso de furto ou roubo) e responder por danos ou perda "
+     "decorrentes de mau uso ou negligência, conforme as normas da UFOB."),
+    ("Atraso.",
+     "O atraso na devolução suspende a realização de novos empréstimos até a "
+     "regularização."),
+    ("Proteção de dados.",
+     "Os dados pessoais deste termo são tratados exclusivamente para o "
+     "controle de empréstimos, nos termos da Lei nº 13.709/2018 (LGPD)."),
 )
 
-ACEITE = (
-    "Li o termo acima e concordo com todas as condições. Entendo que este "
-    "aceite eletrônico vale como a minha assinatura."
-)
+ACEITE = "Declaro que li, compreendi e concordo com as condições deste termo."
+
+# Como o vínculo aparece no termo (cadastro do solicitante).
+VINCULOS = {
+    "aluno": "Discente",
+    "professor": "Docente",
+    "servidor": "Servidor",
+    "tecnico": "Técnico",
+    "externo": "Externo",
+}

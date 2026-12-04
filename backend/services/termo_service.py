@@ -141,9 +141,32 @@ def modelo():
         "ativos": ativos(),
         "titulo": termo_texto.TITULO,
         "versao": termo_texto.VERSAO,
-        "clausulas": list(termo_texto.CLAUSULAS),
+        "introducao": termo_texto.INTRODUCAO,
+        "clausulas": [f"{titulo} {texto}" for titulo, texto in termo_texto.CLAUSULAS],
         "aceite": termo_texto.ACEITE,
     }
+
+
+def numero_do_termo(ano, emprestimo_id):
+    """Número que aparece no termo (ex.: 2026-00042). Um termo por
+    empréstimo, então o número vem do próprio empréstimo."""
+    return f"{ano}-{int(emprestimo_id):05d}"
+
+
+def codigo_de_verificacao(termo_id, emprestimo_id, assinado_em):
+    """Código impresso no termo assinado (ex.: 7F3A-91C2-0B5D-E4A8).
+
+    Sai do identificador do termo (um UUID que não aparece no documento),
+    do empréstimo e do instante da assinatura. Dá para recalcular a partir do
+    registro do sistema, mas não para inventar um código para outro papel.
+    """
+    base = f"{termo_id}|{emprestimo_id}|{assinado_em.astimezone(timezone.utc).isoformat()}"
+    resumo = hashlib.sha256(base.encode()).hexdigest()[:16].upper()
+    return "-".join(resumo[i:i + 4] for i in range(0, 16, 4))
+
+
+def _vinculo(tipo):
+    return termo_texto.VINCULOS.get(tipo, str(tipo or "").capitalize() or None)
 
 
 # ---------------------------------------------------------------- consultas
@@ -151,7 +174,7 @@ _BASE = """
     SELECT t.id, t.emprestimo_id, t.status, t.expira_em, t.texto_versao,
            t.solicitante_id, t.criado_em, t.enviado_em, t.assinado_em,
            t.assinado_nome, t.documento_id,
-           s.nome, s.matricula, s.email,
+           s.nome, s.matricula, s.email, s.tipo, s.setor,
            e.data_emprestimo, e.data_prevista_devolucao
     FROM termos_responsabilidade t
     JOIN solicitantes s ON s.id = t.solicitante_id
@@ -159,7 +182,7 @@ _BASE = """
 """
 
 _ITENS = """
-    SELECT eq.id, eq.nome, eq.numero_patrimonio
+    SELECT eq.id, eq.nome, eq.numero_patrimonio, ie.observacoes
     FROM itens_emprestimo ie
     JOIN equipamentos eq ON eq.id = ie.equipamento_id
     WHERE ie.emprestimo_id = %s
@@ -174,7 +197,7 @@ class _Termo:
         "id", "emprestimo_id", "status", "expira_em", "texto_versao",
         "solicitante_id", "criado_em", "enviado_em", "assinado_em",
         "assinado_nome", "documento_id", "nome", "matricula", "email",
-        "retirada", "prevista",
+        "tipo", "setor", "retirada", "prevista",
     )
 
     def __init__(self, linha):
@@ -219,22 +242,25 @@ def _equipamentos(cursor, emprestimo_id):
 def _dados_do_pdf(termo, itens, assinatura=None):
     return {
         "id": str(termo.id),
+        "numero": numero_do_termo(termo.criado_em.year, termo.emprestimo_id),
         "texto_versao": termo.texto_versao,
         "solicitante": {
-            "nome": termo.nome, "matricula": termo.matricula, "email": termo.email,
+            "nome": termo.nome, "email": termo.email,
+            "vinculo": _vinculo(termo.tipo), "setor": termo.setor,
         },
         "emprestimo": {
             "id": termo.emprestimo_id, "retirada": termo.retirada,
             "prevista": termo.prevista,
         },
-        "itens": [(n, p) for _, n, p in itens],
+        # Acessórios: a observação do item registrada na retirada, se houver.
+        "itens": [(n, p, acessorios) for _, n, p, acessorios in itens],
         "assinatura": assinatura,
     }
 
 
 def _para_dict(termo, itens, url=None, link_assinatura=None):
     """O objeto de termo do contrato com o front."""
-    nomes = ", ".join(n for _, n, _ in itens)
+    nomes = ", ".join(n for _, n, _, _ in itens)
     resposta = {
         "id": str(termo.id),
         "status": termo.situacao,
@@ -242,7 +268,7 @@ def _para_dict(termo, itens, url=None, link_assinatura=None):
         "solicitante_nome": termo.nome,
         "equipamento_nome": nomes,
         "equipamentos": [
-            {"id": i, "nome": n, "numero_patrimonio": p} for i, n, p in itens
+            {"id": i, "nome": n, "numero_patrimonio": p} for i, n, p, _ in itens
         ],
         "gerado_em": termo.criado_em.isoformat(),
         "atualizado_em": (termo.assinado_em or termo.enviado_em or termo.criado_em).isoformat(),
@@ -252,6 +278,11 @@ def _para_dict(termo, itens, url=None, link_assinatura=None):
         "assinado_nome": termo.assinado_nome,
         "texto_versao": termo.texto_versao,
     }
+
+    if termo.assinado_em:
+        resposta["codigo_verificacao"] = codigo_de_verificacao(
+            termo.id, termo.emprestimo_id, termo.assinado_em
+        )
 
     if url:
         resposta["url"] = url
@@ -480,12 +511,13 @@ def preparar_assinatura_presencial(assinatura, usuario, ip):
 def _gravar_presencial(cursor, emprestimo_id, desenho, usuario, ip, token_hash):
     cursor.execute("""
         SELECT e.solicitante_id, e.data_emprestimo, e.data_prevista_devolucao,
-               s.nome, s.matricula, s.email
+               s.nome, s.matricula, s.email, s.tipo, s.setor
         FROM emprestimos e
         JOIN solicitantes s ON s.id = e.solicitante_id
         WHERE e.id = %s
     """, (emprestimo_id,))
-    solicitante_id, retirada, prevista, nome, matricula, email = cursor.fetchone()
+    (solicitante_id, retirada, prevista, nome, matricula, email,
+     tipo, setor) = cursor.fetchone()
 
     itens = _equipamentos(cursor, emprestimo_id)
     agora = datetime.now(timezone.utc)
@@ -493,13 +525,17 @@ def _gravar_presencial(cursor, emprestimo_id, desenho, usuario, ip, token_hash):
 
     pdf = termo_pdf.gerar({
         "id": str(termo_id),
+        "numero": numero_do_termo(agora.year, emprestimo_id),
         "texto_versao": termo_texto.VERSAO,
-        "solicitante": {"nome": nome, "matricula": matricula, "email": email},
+        "solicitante": {
+            "nome": nome, "email": email, "vinculo": _vinculo(tipo), "setor": setor,
+        },
         "emprestimo": {"id": emprestimo_id, "retirada": retirada, "prevista": prevista},
-        "itens": [(n, p) for _, n, p in itens],
+        "itens": [(n, p, acessorios) for _, n, p, acessorios in itens],
         "assinatura": {
             "nome": nome, "em": agora, "ip": ip, "imagem": desenho,
-            "registrado_por": usuario["nome"], "conferido_pelo_cadastro": True,
+            "operador": usuario["nome"],
+            "codigo": codigo_de_verificacao(termo_id, emprestimo_id, agora),
         },
     })
 
@@ -520,7 +556,7 @@ def _gravar_presencial(cursor, emprestimo_id, desenho, usuario, ip, token_hash):
         agora, agora, nome, (ip or "")[:64] or None, documento_id,
     ))
 
-    for equipamento_id, _, _ in itens:
+    for equipamento_id, _, _, _ in itens:
         historico_service.registrar(
             cursor, equipamento_id, usuario["id"], "termo_assinado",
             f"Termo de responsabilidade assinado por {nome} na retirada.",
@@ -571,8 +607,8 @@ def assinar(token, concorda, ip, nome=None, matricula=None, assinatura=None):
             itens = _equipamentos(cursor, termo.emprestimo_id)
             nome_registrado = nome or termo.nome
             pdf = termo_pdf.gerar(_dados_do_pdf(termo, itens, {
-                "nome": nome_registrado, "em": agora, "ip": ip,
-                "conferido_pelo_cadastro": not nome, "imagem": desenho,
+                "nome": nome_registrado, "em": agora, "ip": ip, "imagem": desenho,
+                "codigo": codigo_de_verificacao(termo.id, termo.emprestimo_id, agora),
             }))
 
             # Dentro da transação: se o armazenamento falhar, a assinatura
@@ -590,7 +626,7 @@ def assinar(token, concorda, ip, nome=None, matricula=None, assinatura=None):
                 WHERE id = %s
             """, (agora, nome_registrado, (ip or "")[:64] or None, documento_id, termo.id))
 
-            for equipamento_id, _, _ in itens:
+            for equipamento_id, _, _, _ in itens:
                 historico_service.registrar(
                     cursor, equipamento_id, None, "termo_assinado",
                     f"Termo de responsabilidade assinado por {nome_registrado}.",
