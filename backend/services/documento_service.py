@@ -31,7 +31,7 @@ LIMITE_PADRAO = 10 * 1024 * 1024
 # limite maior que o das fotos de equipamento (200 KB), mas ainda enxuto.
 IMAGEM_TAMANHO_MAXIMO = 600 * 1024
 IMAGEM_LADO_MAXIMO = 1800
-VALIDADE_DO_LINK = 10 * 60
+VALIDADE_DO_LINK = 15 * 60
 
 
 class DocumentoRecusado(Exception):

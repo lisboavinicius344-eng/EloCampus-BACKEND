@@ -182,7 +182,9 @@ def ambiente(monkeypatch):
         patch.object(armazenamento, "ler", storage.ler),
         patch("services.termo_service.Conexao.conectar", side_effect=banco.conectar),
         patch("services.documento_service.Conexao.conectar", side_effect=banco.conectar),
-        patch("services.termo_service.url_webhook", return_value="http://n8n/enviar"),
+        # O workflow do PDF em anexo fica desligado por padrão: cai no e-mail com link.
+        patch("services.termo_service.url_webhook",
+              side_effect=lambda env: "" if env == termo_service.WEBHOOK_TERMO_ASSINADO else "http://n8n/enviar"),
         patch("services.termo_service._notificar",
               side_effect=lambda w, e, msg: emails.append(msg) or True),
         app.test_request_context(base_url="https://api.teste"),
@@ -541,3 +543,49 @@ def test_rota_responde_termo_nulo_quando_nao_ha_termo(cliente, autenticado):
     with patch("services.termo_service._por_emprestimo", return_value=None):
         resposta = cliente.get("/api/emprestimos/7/termo", headers=_cabecalho(2))
     assert resposta.status_code == 200 and resposta.get_json() == {"termo": None}
+
+
+def test_com_o_workflow_do_pdf_o_n8n_recebe_o_link_do_arquivo(ambiente):
+    banco, storage, emails = ambiente
+    banco.com_termo("TOKEN", enviado_em=AGORA)
+    chamadas = []
+
+    def notificar(webhook, evento, corpo):
+        chamadas.append((webhook, evento, corpo))
+        return True
+
+    with (
+        patch("services.termo_service.url_webhook", return_value="http://n8n/termo-assinado"),
+        patch("services.termo_service._notificar", side_effect=notificar),
+    ):
+        _assinar()
+
+    (webhook, evento, corpo), = chamadas
+    assert (webhook, evento) == (termo_service.WEBHOOK_TERMO_ASSINADO, "termo_assinado")
+    assert set(corpo) == {"emprestimo_id", "nome", "email", "assinado_em", "arquivo_url"}
+    assert corpo["emprestimo_id"] == 7 and "@" in corpo["email"]
+    assert corpo["assinado_em"].endswith("-03:00")
+    assert "/documentos/" in corpo["arquivo_url"] and "baixar=1" in corpo["arquivo_url"]
+    assert not emails  # sem e-mail duplicado quando o n8n aceitou
+
+
+def test_se_o_workflow_do_pdf_falhar_sai_o_email_com_link(ambiente):
+    banco, _, emails = ambiente
+    banco.com_termo("TOKEN", enviado_em=AGORA)
+    enviados = []
+
+    def notificar(webhook, evento, corpo):
+        enviados.append(webhook)
+        if webhook == termo_service.WEBHOOK_TERMO_ASSINADO:
+            return False
+        emails.append(corpo)
+        return True
+
+    with (
+        patch("services.termo_service.url_webhook", return_value="http://n8n/x"),
+        patch("services.termo_service._notificar", side_effect=notificar),
+    ):
+        _assinar()
+
+    assert enviados == [termo_service.WEBHOOK_TERMO_ASSINADO, termo_service.WEBHOOK]
+    assert emails and "Termo assinado" in emails[-1]["mensagem_html"]

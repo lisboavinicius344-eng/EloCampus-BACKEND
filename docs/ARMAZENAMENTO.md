@@ -118,4 +118,6 @@ instituição** (o código foi feito com estes padrões e é fácil de mudar):
 | `termos/emprestimo/{id}/{uuid}` | PDFs dos termos de responsabilidade assinados |
 | `documentos/{tipo}/{id}/{uuid}` | demais anexos enviados pela equipe |
 
+**E-mail com o termo assinado.** Depois de salvar a assinatura, o back chama o workflow `termo-assinado` do n8n (`POST {N8N_WEBHOOK_BASE_URL}/termo-assinado`, ou a URL completa em `N8N_TERMO_ASSINADO_WEBHOOK_URL`, com o cabeçalho `X-EloCampus-Webhook-Secret`). Corpo: `emprestimo_id`, `nome`, `email`, `assinado_em` (ISO, -03:00) e `arquivo_url` (link temporário de 15 min para baixar o PDF). O n8n baixa o PDF e envia o e-mail com anexo e cópia para a conta do estágio. Se o workflow não estiver publicado ou não responder, o back envia o e-mail antigo, com o link do termo.
+
 O termo assinado é gravado em `termos/` por `termo_service` (constante `PASTA_DOS_TERMOS`). Backup e regras de acesso podem tratar essa pasta à parte.

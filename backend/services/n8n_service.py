@@ -18,6 +18,7 @@ CAMINHOS = {
     "N8N_CADASTRO_WEBHOOK_URL": "cadastro-aluno",
     "N8N_RESERVA_WEBHOOK_URL": "reservas",
     "N8N_EMAIL_WEBHOOK_URL": "enviar-email",
+    "N8N_TERMO_ASSINADO_WEBHOOK_URL": "termo-assinado",
 }
 
 

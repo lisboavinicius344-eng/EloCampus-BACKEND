@@ -35,6 +35,8 @@ from services.n8n_service import _notificar, url_webhook
 logger = logging.getLogger(__name__)
 
 WEBHOOK = "N8N_EMAIL_WEBHOOK_URL"
+# Workflow do n8n que envia o termo assinado em anexo (PDF).
+WEBHOOK_TERMO_ASSINADO = "N8N_TERMO_ASSINADO_WEBHOOK_URL"
 VALIDADE_PADRAO_HORAS = 72
 TIPO_PDF = "application/pdf"
 # Pasta do armazenamento onde ficam os termos assinados.
@@ -641,17 +643,39 @@ def assinar(token, concorda, ip, nome=None, matricula=None, assinatura=None):
     return obter_publico(token)
 
 
+def _enviar_copia_em_anexo(termo, nome):
+    """Pede ao n8n o e-mail com o PDF assinado em anexo. O n8n baixa o PDF
+    pelo link temporário. Retorna False se o workflow não está configurado ou
+    não respondeu, para o chamador usar o e-mail com link."""
+    if not url_webhook(WEBHOOK_TERMO_ASSINADO) or not termo.documento_id:
+        return False
+
+    brasilia = timezone(timedelta(hours=-3))
+    return _notificar(WEBHOOK_TERMO_ASSINADO, "termo_assinado", {
+        "emprestimo_id": termo.emprestimo_id,
+        "nome": nome,
+        "email": termo.email,
+        "assinado_em": termo.assinado_em.astimezone(brasilia).isoformat(),
+        "arquivo_url": documento_service.url_do_arquivo(termo.documento_id, baixar=True),
+    })
+
+
 def _avisar_assinado(solicitante_id, nome, token):
     """E-mail com o termo assinado. Falhar aqui não desfaz a assinatura."""
     try:
         with Conexao.conectar() as conexao:
             with conexao.cursor() as cursor:
-                cursor.execute(
-                    "SELECT email FROM solicitantes WHERE id = %s", (solicitante_id,)
-                )
-                email = (cursor.fetchone() or [None])[0]
+                termo = _por_token(cursor, token)
 
-        if not email or not url_webhook(WEBHOOK):
+        email = termo.email if termo else None
+
+        if not email:
+            return
+
+        if _enviar_copia_em_anexo(termo, nome):
+            return
+
+        if not url_webhook(WEBHOOK):
             return
 
         _notificar(WEBHOOK, "email", {
