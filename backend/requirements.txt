@@ -5,6 +5,8 @@ itsdangerous==2.2.0
 Jinja2==3.1.6
 MarkupSafe==3.0.4
 minio==7.2.20
+fpdf2==2.9.0
+fonttools==4.69.1
 Pillow==13.0.0
 psycopg==3.3.6
 psycopg-binary==3.3.6

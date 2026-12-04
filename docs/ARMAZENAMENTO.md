@@ -57,25 +57,48 @@ criptografados, agendados pelo Easypanel. Precisa que a dona da conta do
 Google faça a autorização uma vez. **Ainda não foi executado de ponta a
 ponta**: teste o backup e a restauração.
 
-## Termo de responsabilidade e assinatura (proposta, falta decidir)
+## Documentos e termo de responsabilidade
 
-Ainda **não implementado**: o texto dizia que é decisão coletiva. Proposta
-para a equipe discutir (e para a Ana Clara dar a palavra final):
+**Implementados no back** (contrato do front em
+`docs/CONTRATO-DOCUMENTOS-E-TERMOS.md`; rotas em `docs/API.md`, seções 19 e
+20). O termo vem **desligado**: só liga com `TERMOS_ATIVOS=true`, e isso só
+deve acontecer **depois que o backup estiver funcionando e testado**.
 
-1. Ao registrar o empréstimo, o sistema gera o **termo em PDF** (dados da
-   pessoa, equipamentos, prazo, regras) e cria um **link de assinatura**
-   com validade (ex.: 72 h), de uso único.
-2. O link vai por e-mail (pelo n8n, como a senha provisória). A pessoa abre,
-   lê o termo, confirma a identidade (matrícula) e marca "li e concordo".
-3. Ao assinar, o sistema grava no PDF a data, a hora e o IP, calcula o
-   **hash (SHA-256)** do arquivo, salva o PDF assinado no armazenamento e
-   envia a cópia por e-mail. O banco guarda só: empréstimo, situação
-   (pendente, assinado, expirado), data, IP, hash e endereço do arquivo.
-4. Sem termo assinado, o que acontece? **(decidir)** Bloquear a entrega do
-   equipamento, só avisar a equipe ou só marcar como pendente.
+Como funciona:
 
-Perguntas em aberto: o termo vale por empréstimo ou um por semestre? Aluno
-menor de idade? Quem pode ver os termos (admin, operador)? Por quanto tempo
-guardar (LGPD)? A assinatura eletrônica simples (aceite + hash + IP) basta
-ou a instituição exige outro nível? Isso precisa de validação de quem
-responde pela instituição, não só da equipe técnica.
+1. Ao registrar um empréstimo, nasce o termo e a pessoa recebe por e-mail um
+   link com validade (72 h).
+2. Na página do link ela abre o PDF, confere e manifesta a concordância.
+3. O sistema gera o PDF com a assinatura eletrônica (data, hora e IP), guarda
+   no armazenamento **como documento do empréstimo** e grava só o vínculo e o
+   hash. A pessoa recebe a cópia por e-mail.
+4. Documentos avulsos (comprovantes, fotos, notas) seguem o mesmo caminho:
+   upload pela equipe, imagens comprimidas, link temporário para abrir.
+
+Para colocar no ar (nesta ordem):
+
+1. **Migração `004_documentos_e_termos.sql`** no banco, antes do deploy (cria
+   as tabelas `documentos` e `termos_responsabilidade`; a rotina "zerar dados"
+   também passa a consultá-las).
+2. Deploy do back. Os **documentos** já funcionam com o armazenamento
+   configurado; os **termos** continuam desligados.
+3. Backup funcionando e **restauração testada**.
+4. Só então `TERMOS_ATIVOS=true` (e `SITE_URL`, se o endereço do site for
+   outro) no back e novo deploy.
+
+Decisões que **precisam da validação da equipe e de quem responde pela
+instituição** (o código foi feito com estes padrões e é fácil de mudar):
+
+- **O texto do termo é um rascunho** (`services/termo_texto.py`). Precisa de
+  revisão jurídica. Ao mudar uma cláusula, mude a `VERSAO`: cada termo guarda
+  a versão que a pessoa leu.
+- **Assinatura eletrônica simples:** aceite + data + hora + IP + hash do
+  arquivo. A página do front envia só "concordo". Para mais evidência, o back
+  já aceita `nome` e `matricula` no corpo; falta o front pedir.
+- **Não bloqueia o empréstimo** sem termo assinado (fica pendente). Bloquear
+  é uma mudança pequena, se a equipe decidir.
+- **Validade do link:** 72 horas (`TERMO_VALIDADE_HORAS`); a equipe pode gerar
+  outro quando quiser.
+- **Guarda e LGPD:** por quanto tempo guardar, quem acessa e o que fazer ao
+  zerar os dados (hoje, "zerar dados" apaga os termos e os arquivos de
+  empréstimos e equipamentos, mas preserva os documentos de solicitantes).

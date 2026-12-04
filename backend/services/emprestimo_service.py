@@ -5,7 +5,7 @@ import psycopg
 
 from database.conexao import Conexao
 from models.emprestimo import Emprestimo
-from services import identificadores, regras
+from services import identificadores, regras, termo_service
 from services.elegibilidade import verificar_elegibilidade
 from services.manutencao_service import abrir_automatica
 from services.n8n_service import (
@@ -310,6 +310,7 @@ class EmprestimoService:
 
         if emprestimo is not None:
             notificar_novo_emprestimo(emprestimo)
+            termo_service.criar_com_seguranca(emprestimo)
 
         return emprestimo
 

@@ -12,6 +12,8 @@ from routes.reservas import reservas_bp
 from routes.manutencoes import manutencoes_bp
 from routes.historico import historico_bp
 from routes.auth import auth_bp
+from routes.documentos import documentos_bp
+from routes.termos import termos_bp, termos_emprestimo_bp
 from routes.usuarios import usuarios_bp
 from routes.painel import painel_bp
 from routes.solicitacoes_acesso import solicitacoes_acesso_bp
@@ -64,6 +66,9 @@ app.register_blueprint(manutencoes_bp)
 app.register_blueprint(historico_bp)
 app.register_blueprint(auth_bp)
 app.register_blueprint(usuarios_bp)
+app.register_blueprint(termos_bp)
+app.register_blueprint(termos_emprestimo_bp)
+app.register_blueprint(documentos_bp)
 app.register_blueprint(solicitacoes_acesso_bp)
 app.register_blueprint(monitor_bp)
 app.register_blueprint(lembretes_bp)

@@ -1172,3 +1172,88 @@ Corpo obrigatório, para evitar clique por engano:
   (quantos registros cada tabela tinha)
 - **400**: confirmação diferente de `ZERAR DADOS`.
 - **403**: quem chamou não é o admin master.
+
+
+## 19. Documentos
+
+Arquivos de equipamentos, empréstimos e solicitantes (comprovantes, fotos,
+notas fiscais, termos). O arquivo fica no armazenamento (MinIO/S3); o
+navegador nunca recebe credenciais dele. Contrato combinado com o front em
+`docs/CONTRATO-DOCUMENTOS-E-TERMOS.md` (repositório do front).
+
+| Método e rota | Quem | Descrição |
+|---|---|---|
+| `GET /documentos?tipo_registro=&registro_id=` | logado | `{ "documentos": [...] }` |
+| `POST /documentos` | admin, operador | `multipart/form-data` → **201** `{ "mensagem", "documento" }` |
+| `GET /documentos/<id>` | logado | `{ "documento": {...} }` |
+| `GET /documentos/<id>/arquivo?t=<código>` | link temporário | O arquivo (PDF ou imagem) |
+
+- `tipo_registro`: `emprestimo`, `equipamento` ou `solicitante`.
+  `registro_id` é numérico para os dois primeiros e o UUID em texto para o
+  solicitante.
+- **Corpo do POST:** `tipo_registro`, `registro_id`, `tipo_documento`
+  (`termo_responsabilidade`, `comprovante`, `fotografia`, `nota_fiscal` ou
+  `outro`), `descricao` (opcional) e `arquivo`.
+- **Aceita:** PDF, JPG, PNG e WEBP, conferidos **pelo conteúdo** (o tipo que o
+  navegador declara não vale). Limite de 10 MB (`DOCUMENTO_MAX_BYTES`).
+  **Imagens são comprimidas** (até 600 KB, maior lado 1800 px); PDF é
+  guardado como veio.
+- **Quem vê:** a equipe vê tudo. Aluno e professor veem só documentos do
+  **próprio empréstimo** e do **próprio cadastro**; de equipamento, nenhum.
+  Só a equipe envia.
+- **Objeto documento:** `id`, `tipo_registro`, `registro_id`,
+  `tipo_documento`, `descricao`, `nome`, `content_type`, `tamanho`,
+  `tamanho_formatado`, `criado_em`, `url` (visualizar) e `download_url`.
+  As duas URLs são **temporárias (10 minutos)**: servem para `<a>`, `<img>` e
+  `<iframe>`, que não enviam o token de login. Recarregar a lista gera links
+  novos.
+- **Erros** (`{ "erro" }`): 401 sem login, 403 sem permissão, 404 registro ou
+  documento inexistente (ou link inválido/vencido), 422 dado ou arquivo
+  inválido, 503 armazenamento fora do ar ou não configurado.
+
+---
+
+## 20. Termos de responsabilidade
+
+Um termo por empréstimo, assinado pela pessoa por um link enviado por e-mail.
+**Desligado por padrão:** só funciona com `TERMOS_ATIVOS=true` **e** o
+armazenamento configurado. O termo **não bloqueia** o empréstimo: fica
+pendente para a equipe cobrar.
+
+| Método e rota | Quem | Descrição |
+|---|---|---|
+| `GET /emprestimos/<id>/termo` | equipe ou o dono | `{ "termo": {...} }`, ou `{ "termo": null }` se o empréstimo ainda não tem termo |
+| `POST /emprestimos/<id>/termo/gerar` | admin, operador | Gera de forma idempotente (para empréstimos feitos antes dos termos) |
+| `POST /emprestimos/<id>/termo/enviar-assinatura` | admin, operador | Novo link, enviado por e-mail → `{ "mensagem", "email_enviado", "termo" }`, com `termo.link_assinatura` |
+| `GET /termos/assinatura/<token>` | público | Dados para a página do link |
+| `POST /termos/assinatura/<token>/assinar` | público | Corpo `{ "concorda": true }` → `{ "termo" }` |
+| `GET /termos/assinatura/<token>/documento` | público | O PDF do termo |
+
+- **Página pública:** `pages/termo-assinatura.html?token=<token>` (front). O
+  e-mail leva a ela.
+- **Objeto termo:** `id`, `status`, `emprestimo_id`, `solicitante_nome`,
+  `equipamento_nome`, `equipamentos`, `gerado_em`, `atualizado_em`,
+  `expira_em`, `enviado_em`, `assinado_em`, `assinado_nome`, `texto_versao`,
+  `url` e, só na resposta de `enviar-assinatura`, `link_assinatura`.
+- **`status`:** `pendente` (criado, link ainda não enviado),
+  `aguardando_assinatura` (link enviado), `assinado`, `expirado` e `cancelado`.
+- **`url`:** antes de assinar, o PDF de conferência (gerado na hora); depois,
+  o PDF assinado, que também aparece como documento do empréstimo
+  (`tipo_documento: termo_responsabilidade`).
+- **Assinatura:** o corpo mínimo é `{ "concorda": true }`. Opcionalmente
+  `nome` (fica registrado como quem assinou) e `matricula` (conferida com o
+  cadastro; se não bater, 422). O PDF assinado traz nome, data, hora e IP, e
+  o hash do arquivo fica no banco. Quem assina recebe a cópia por e-mail.
+- **Link:** o código é aleatório (256 bits), vale `TERMO_VALIDADE_HORAS`
+  (padrão 72) e **só o hash dele é gravado**. `enviar-assinatura` troca o
+  código: o anterior deixa de valer. O código vai no caminho da URL
+  (combinado com o front), por isso o registro de acessos o esconde
+  (`/api/termos/assinatura/***`). Tentativas de assinatura que falham são
+  limitadas por IP.
+- **Erros:** 404 link inválido, 409 já assinado, expirado ou cancelado (ou
+  termos desligados, nas rotas da equipe), 422 dado inválido, 429 tentativas
+  demais, 403 sem permissão, 503 armazenamento fora do ar (a assinatura não é
+  gravada).
+- **Sem e-mail no cadastro** ou envio que falhou: `email_enviado` vem
+  `false` e `termo.link_assinatura` permite à equipe entregar o link
+  pessoalmente.

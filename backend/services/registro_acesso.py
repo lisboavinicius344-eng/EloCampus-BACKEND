@@ -27,6 +27,17 @@ def _texto(valor, tamanho=200):
     return repr(str(valor or "")[:tamanho])
 
 
+def _caminho_seguro(caminho):
+    """Esconde o código do link de assinatura (/api/termos/assinatura/<código>):
+    quem lê o log não deve conseguir assinar no lugar de ninguém."""
+    partes = str(caminho or "").split("/")
+
+    if caminho.startswith("/api/termos/assinatura/") and len(partes) > 4:
+        partes[4] = "***"
+
+    return "/".join(partes)
+
+
 def _origem():
     """Quem fez a requisição.
 
@@ -51,7 +62,7 @@ def registrar_acesso(resposta):
         "acesso status=%s metodo=%s rota=%s usuario=%s %s navegador=%s",
         resposta.status_code,
         _texto(request.method, 10),
-        _texto(request.path),
+        _texto(_caminho_seguro(request.path)),
         usuario["id"] if usuario else "-",
         _origem(),
         _texto(request.headers.get("User-Agent")),

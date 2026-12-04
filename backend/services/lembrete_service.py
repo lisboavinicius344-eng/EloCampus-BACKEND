@@ -283,7 +283,7 @@ class LembreteService:
         }
 
 
-def _html(primeiro_nome, titulo, texto, aviso, botao="Ver meus empréstimos"):
+def _html(primeiro_nome, titulo, texto, aviso, botao="Ver meus empréstimos", link=None):
     """O mesmo visual dos e-mails de senha do ELO Campus."""
     return f"""<div style="margin:0;padding:24px 12px;background:#f3f1fb;font-family:Arial,Helvetica,sans-serif;color:#1f1b2e">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e4def7">
@@ -295,7 +295,7 @@ def _html(primeiro_nome, titulo, texto, aviso, botao="Ver meus empréstimos"):
       <p style="margin:0 0 14px">Olá, <strong>{escape(primeiro_nome)}</strong>!</p>
       <p style="margin:0 0 14px">{texto}</p>
       <p style="text-align:center;margin:22px 0">
-        <a href="{LINK_ACESSO}" style="background:#7c3aed;color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:999px;font-weight:bold;display:inline-block">{escape(botao)}</a>
+        <a href="{escape(link or LINK_ACESSO)}" style="background:#7c3aed;color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:999px;font-weight:bold;display:inline-block">{escape(botao)}</a>
       </p>
       <p style="margin:0;padding:12px 14px;background:#fff7ed;border-radius:10px;font-size:13px;color:#7c2d12">{escape(aviso)}</p>
     </div>

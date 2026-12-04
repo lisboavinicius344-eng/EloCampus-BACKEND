@@ -94,7 +94,7 @@ def ler(dados):
     return DEFINIR, conteudo, tipo
 
 
-def comprimir(conteudo):
+def comprimir(conteudo, tamanho_maximo=TAMANHO_MAXIMO, lado_maximo=LADO_MAXIMO):
     """Devolve (bytes, tipo) da imagem com no máximo TAMANHO_MAXIMO.
 
     O formato é conferido pelo conteúdo, não pelo que o cliente declarou
@@ -104,11 +104,11 @@ def comprimir(conteudo):
     """
     imagem = _abrir(conteudo)
 
-    if len(conteudo) <= TAMANHO_MAXIMO and not _precisa_girar(imagem):
+    if len(conteudo) <= tamanho_maximo and not _precisa_girar(imagem):
         return conteudo, TIPOS[imagem.format]
 
     imagem = _preparar(imagem)
-    lado = min(LADO_MAXIMO, max(imagem.size))
+    lado = min(lado_maximo, max(imagem.size))
 
     while True:
         reduzida = imagem.copy()
@@ -124,12 +124,12 @@ def comprimir(conteudo):
                 progressive=True,
             )
 
-            if saida.tell() <= TAMANHO_MAXIMO:
+            if saida.tell() <= tamanho_maximo:
                 return saida.getvalue(), "image/jpeg"
 
         if lado <= LADO_MINIMO:
             raise ValueError(
-                "Não foi possível reduzir a imagem para 200 KB. "
+                f"Não foi possível reduzir a imagem para {tamanho_maximo // 1024} KB. "
                 "Tente outra foto."
             )
 
