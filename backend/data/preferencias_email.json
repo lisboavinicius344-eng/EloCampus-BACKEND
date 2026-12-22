@@ -1,0 +1,8 @@
+{
+    "usuario-uuid-1": {
+        "receber_notificacoes_email": false
+    },
+    "usuario-uuid-2": {
+        "receber_notificacoes_email": true
+    }
+}
