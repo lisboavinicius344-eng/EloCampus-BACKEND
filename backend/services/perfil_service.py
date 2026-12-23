@@ -12,7 +12,11 @@ from database.conexao import Conexao
 
 
 TELEFONE_VALIDO = re.compile(r"^[0-9()+\-.\s]{8,30}$")
-CAMPOS_EDITAVEIS = ("nome", "telefone")
+CAMPOS_EDITAVEIS = (
+    "nome",
+    "telefone",
+    "receber_notificacoes_email",
+)
 
 
 def _nome(valor):
@@ -46,7 +50,8 @@ class PerfilService:
             with conexao.cursor() as cursor:
                 cursor.execute("""
                     SELECT u.id, u.nome, u.email, u.papel, u.solicitante_id,
-                           s.telefone, s.matricula, s.setor
+                        s.telefone, s.matricula, s.setor,
+                        u.receber_notificacoes_email
                     FROM usuarios u
                     LEFT JOIN solicitantes s ON s.id = u.solicitante_id
                     WHERE u.id = %s AND u.ativo = TRUE
@@ -92,11 +97,28 @@ class PerfilService:
                     raise ValueError(
                         "Contas da equipe não têm telefone no cadastro."
                     )
+                if "receber_notificacoes_email" in dados:
+                    valor_email = dados["receber_notificacoes_email"]
+
+                    if not isinstance(valor_email, bool):
+                        raise ValueError(
+                            "A preferência de e-mail deve ser verdadeira ou falsa."
+                        )
 
                 if nome is not None:
                     cursor.execute("""
                         UPDATE usuarios SET nome = %s WHERE id = %s
                     """, (nome, usuario_id))
+
+                if "receber_notificacoes_email" in dados:
+                    cursor.execute("""
+                        UPDATE usuarios
+                        SET receber_notificacoes_email = %s
+                        WHERE id = %s
+                    """, (
+                        dados["receber_notificacoes_email"],
+                        usuario_id,
+                    ))
 
                 if solicitante_id is not None:
                     cursor.execute("""
@@ -126,8 +148,11 @@ class PerfilService:
             "telefone": registro[5],
             "matricula": registro[6],
             "setor": registro[7],
+            "receber_notificacoes_email": registro[8],
             # O que a tela pode deixar editar.
             "editaveis": (
-                ["nome", "telefone"] if tem_solicitante else ["nome"]
+                ["nome", "telefone", "receber_notificacoes_email"]
+                if tem_solicitante
+                else ["nome", "receber_notificacoes_email"]
             ),
         }

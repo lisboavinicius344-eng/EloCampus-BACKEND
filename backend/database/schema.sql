@@ -108,6 +108,7 @@ CREATE TABLE usuarios (
     senha_hash      VARCHAR(255) NOT NULL,
     papel           VARCHAR(20)  NOT NULL DEFAULT 'operador',
     ativo           BOOLEAN      NOT NULL DEFAULT TRUE,
+    receber_notificacoes_email BOOLEAN NOT NULL DEFAULT TRUE,
     criado_em       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     solicitante_id  VARCHAR(250) REFERENCES solicitantes (id),
     deve_trocar_senha           BOOLEAN NOT NULL DEFAULT FALSE,

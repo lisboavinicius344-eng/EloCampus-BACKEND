@@ -27,8 +27,17 @@ _PENDENTE = """
     e.status = 'em_andamento'
     AND s.email IS NOT NULL
     AND EXISTS (
-        SELECT 1 FROM itens_emprestimo ie
-        WHERE ie.emprestimo_id = e.id AND ie.data_devolucao IS NULL
+        SELECT 1
+        FROM itens_emprestimo ie
+        WHERE ie.emprestimo_id = e.id
+          AND ie.data_devolucao IS NULL
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM usuarios u
+        WHERE u.solicitante_id = s.id
+          AND u.ativo = TRUE
+          AND u.receber_notificacoes_email = FALSE
     )
 """
 
@@ -112,7 +121,10 @@ class LembreteService:
         cursor.execute("""
             SELECT email
             FROM usuarios
-            WHERE papel = 'admin' AND ativo = TRUE AND email IS NOT NULL
+            WHERE papel = 'admin'
+            AND ativo = TRUE
+            AND email IS NOT NULL
+            AND receber_notificacoes_email = TRUE
             ORDER BY email
         """)
         return [r[0] for r in cursor.fetchall()]
@@ -197,15 +209,21 @@ class LembreteService:
     def _montar(cursor, emprestimo_id, tipo, admins=()):
         cursor.execute("""
             SELECT e.id, e.data_prevista_devolucao, s.nome, s.email,
-                   u.nome, u.email
+                u.nome, u.email, u.receber_notificacoes_email
             FROM emprestimos e
             JOIN solicitantes s ON s.id = e.solicitante_id
             JOIN usuarios u ON u.id = e.usuario_responsavel_id
             WHERE e.id = %s
         """, (emprestimo_id,))
-        _, prevista, nome, email, responsavel, responsavel_email = (
-            cursor.fetchone()
-        )
+        (
+            _,
+            prevista,
+            nome,
+            email,
+            responsavel,
+            responsavel_email,
+            responsavel_recebe_email,
+        ) = cursor.fetchone()
 
         cursor.execute("""
             SELECT eq.nome, eq.numero_patrimonio
@@ -260,7 +278,11 @@ class LembreteService:
         # se for admin: os admins já recebem o alerta próprio.
         copia = (
             responsavel_email
-            if tipo == "atraso" and responsavel_email not in admins
+            if (
+                tipo == "atraso"
+                and responsavel_email not in admins
+                and responsavel_recebe_email
+            )
             else None
         )
 
