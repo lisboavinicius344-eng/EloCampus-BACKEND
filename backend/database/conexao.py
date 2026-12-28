@@ -13,6 +13,7 @@ class Conexao:
     def conectar():
         conexao = psycopg.connect(
             host=os.getenv("DB_HOST"),
+            url=os.getenv("DB_URL"),
             port=os.getenv("DB_PORT", "5432"),
             dbname=os.getenv("DB_NAME"),
             user=os.getenv("DB_USER"),
