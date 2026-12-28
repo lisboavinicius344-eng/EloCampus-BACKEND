@@ -4,6 +4,7 @@ import os
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
+
 from routes.emprestimos import emprestimos_bp
 from routes.equipamentos import equipamentos_bp
 from routes.categorias import categorias_bp
@@ -38,9 +39,7 @@ ORIGENS_PERMITIDAS = {
     origem.strip().rstrip("/")
     for origem in os.getenv(
         "CORS_ORIGINS",
-        "https://elocampus.com.br,"
-        "https://www.elocampus.com.br,"
-        "https://elocampus-frontend.iqxn2g.easypanel.host",
+        "https://elocampus-5bcv.onrender.com/,"
     ).split(",")
     if origem.strip()
 }
